@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from 'react'
 import { useFormStatus } from 'react-dom'
+import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { loginAction } from '@/lib/actions/auth'
 import type { LoginState } from '@/lib/actions/auth'
@@ -31,9 +32,16 @@ function SubmitButton() {
   )
 }
 
+const URL_ERROR_MESSAGES: Record<string, string> = {
+  account_disabled: 'Account disabled. Contact your administrator.',
+}
+
 export default function LoginForm() {
   const [state, formAction] = useActionState(loginAction, initialState)
   const [showPassword, setShowPassword] = useState(false)
+  const searchParams = useSearchParams()
+  const urlError = searchParams.get('error')
+  const urlErrorMessage = urlError ? URL_ERROR_MESSAGES[urlError] ?? null : null
 
   return (
     <div className="w-full max-w-sm rounded-xl bg-gradient-to-br from-dxt-primary/25 via-white/10 to-dxt-secondary/25 p-px shadow-xl shadow-dxt-primary/10 motion-safe:animate-fade-up">
@@ -103,6 +111,17 @@ export default function LoginForm() {
             </button>
           </div>
         </div>
+
+        {urlErrorMessage && !state.error && (
+          <div
+            role="alert"
+            aria-live="polite"
+            data-testid="url-error"
+            className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"
+          >
+            {urlErrorMessage}
+          </div>
+        )}
 
         {state.error && (
           <div

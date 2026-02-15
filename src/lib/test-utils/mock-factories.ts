@@ -202,6 +202,8 @@ const CMS_USER_DEFAULTS: CmsUser = {
   email: 'test@dxt.com',
   role: 'admin',
   isConfirmed: true,
+  isActive: true,
+  deletedAt: null,
   lastSignInAt: '2026-02-14T10:00:00Z',
   createdAt: '2026-01-01T00:00:00Z',
 }

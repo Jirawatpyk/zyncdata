@@ -35,6 +35,8 @@ export function useCreateUser() {
         email: newUser.email,
         role: newUser.role,
         isConfirmed: false,
+        isActive: true,
+        deletedAt: null,
         lastSignInAt: null,
         createdAt: new Date().toISOString(),
       }
@@ -107,6 +109,118 @@ export function useUpdateUserRole() {
 
       queryClient.setQueryData<CmsUser[]>(['admin', 'users'], (old) =>
         old?.map((u) => (u.id === userId ? { ...u, role } : u)) ?? [],
+      )
+
+      return { previous }
+    },
+
+    onError: (_error, _variables, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(['admin', 'users'], context.previous)
+      }
+    },
+
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
+    },
+  })
+}
+
+interface UserActionMutationContext {
+  previous: CmsUser[] | undefined
+}
+
+export function useDisableUser() {
+  const queryClient = useQueryClient()
+
+  return useMutation<CmsUser, Error, string, UserActionMutationContext>({
+    mutationFn: async (userId: string) => {
+      const res = await fetch(`/api/users/${userId}/disable`, {
+        method: 'POST',
+      })
+      return unwrapResponse<CmsUser>(res)
+    },
+
+    onMutate: async (userId) => {
+      await queryClient.cancelQueries({ queryKey: ['admin', 'users'] })
+      const previous = queryClient.getQueryData<CmsUser[]>(['admin', 'users'])
+
+      queryClient.setQueryData<CmsUser[]>(['admin', 'users'], (old) =>
+        old?.map((u) => (u.id === userId ? { ...u, isActive: false } : u)) ?? [],
+      )
+
+      return { previous }
+    },
+
+    onError: (_error, _variables, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(['admin', 'users'], context.previous)
+      }
+    },
+
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
+    },
+  })
+}
+
+export function useEnableUser() {
+  const queryClient = useQueryClient()
+
+  return useMutation<CmsUser, Error, string, UserActionMutationContext>({
+    mutationFn: async (userId: string) => {
+      const res = await fetch(`/api/users/${userId}/enable`, {
+        method: 'POST',
+      })
+      return unwrapResponse<CmsUser>(res)
+    },
+
+    onMutate: async (userId) => {
+      await queryClient.cancelQueries({ queryKey: ['admin', 'users'] })
+      const previous = queryClient.getQueryData<CmsUser[]>(['admin', 'users'])
+
+      queryClient.setQueryData<CmsUser[]>(['admin', 'users'], (old) =>
+        old?.map((u) => (u.id === userId ? { ...u, isActive: true, deletedAt: null } : u)) ?? [],
+      )
+
+      return { previous }
+    },
+
+    onError: (_error, _variables, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(['admin', 'users'], context.previous)
+      }
+    },
+
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
+    },
+  })
+}
+
+interface DeleteUserResult {
+  email: string
+}
+
+export function useDeleteUser() {
+  const queryClient = useQueryClient()
+
+  return useMutation<DeleteUserResult, Error, string, UserActionMutationContext>({
+    mutationFn: async (userId: string) => {
+      const res = await fetch(`/api/users/${userId}`, {
+        method: 'DELETE',
+      })
+      return unwrapResponse<DeleteUserResult>(res)
+    },
+
+    onMutate: async (userId) => {
+      await queryClient.cancelQueries({ queryKey: ['admin', 'users'] })
+      const previous = queryClient.getQueryData<CmsUser[]>(['admin', 'users'])
+
+      queryClient.setQueryData<CmsUser[]>(['admin', 'users'], (old) =>
+        old?.map((u) =>
+          u.id === userId ? { ...u, isActive: false, deletedAt: new Date().toISOString() } : u,
+        ) ?? [],
       )
 
       return { previous }

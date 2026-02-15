@@ -211,6 +211,20 @@ describe('loginAction', () => {
       })
     })
 
+    it('should return account disabled error when Supabase returns banned error', async () => {
+      mockSignInWithEmail.mockRejectedValue(new Error('User is banned'))
+
+      const result = await loginAction(
+        initialState,
+        buildFormData('disabled@dxt-ai.com', 'password'),
+      )
+
+      expect(result).toEqual({
+        error: 'Account disabled. Contact your administrator.',
+        rateLimited: false,
+      })
+    })
+
     it('should return same error for wrong email and wrong password', async () => {
       mockSignInWithEmail.mockRejectedValue(new Error('Invalid login credentials'))
 

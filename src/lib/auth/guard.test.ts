@@ -173,6 +173,30 @@ describe('requireAuth', () => {
 
     expect(result.role).toBe('user')
   })
+
+  it('should redirect to /auth/login?error=account_disabled when user is banned', async () => {
+    const mockUser = buildMockUser({ banned_until: '2126-01-01T00:00:00Z' })
+    mockGetUser.mockResolvedValue({ data: { user: mockUser }, error: null })
+
+    await expect(requireAuth()).rejects.toThrow('NEXT_REDIRECT')
+    expect(mockRedirect).toHaveBeenCalledWith('/auth/login?error=account_disabled')
+  })
+
+  it('should allow access when banned_until is in the past (expired ban)', async () => {
+    const mockUser = buildMockUser({
+      banned_until: '2020-01-01T00:00:00Z',
+      app_metadata: { role: 'admin' },
+    })
+    mockGetUser.mockResolvedValue({ data: { user: mockUser }, error: null })
+    mockGetAuthenticatorAssuranceLevel.mockResolvedValue({
+      data: { currentLevel: 'aal2', nextLevel: 'aal2' },
+    })
+
+    const result = await requireAuth()
+
+    expect(result.user).toEqual(mockUser)
+    expect(result.role).toBe('admin')
+  })
 })
 
 describe('hasMinimumRole', () => {
@@ -319,6 +343,38 @@ describe('requireApiAuth', () => {
     expect(isAuthError(result)).toBe(false)
     const authResult = result as AuthResult
     expect(authResult.role).toBe('user')
+  })
+
+  it('should return 403 NextResponse when user is banned', async () => {
+    const mockUser = buildMockUser({ banned_until: '2126-01-01T00:00:00Z' })
+    mockGetUser.mockResolvedValue({ data: { user: mockUser }, error: null })
+
+    const result = await requireApiAuth()
+
+    expect(isAuthError(result)).toBe(true)
+    const response = result as NextResponse
+    expect(response.status).toBe(403)
+    const body = await response.json()
+    expect(body.error.message).toBe('Account disabled')
+    expect(body.error.code).toBe('FORBIDDEN')
+  })
+
+  it('should allow access when banned_until is in the past (expired ban)', async () => {
+    const mockUser = buildMockUser({
+      banned_until: '2020-01-01T00:00:00Z',
+      app_metadata: { role: 'admin' },
+    })
+    mockGetUser.mockResolvedValue({ data: { user: mockUser }, error: null })
+    mockGetAuthenticatorAssuranceLevel.mockResolvedValue({
+      data: { currentLevel: 'aal2', nextLevel: 'aal2' },
+    })
+
+    const result = await requireApiAuth()
+
+    expect(isAuthError(result)).toBe(false)
+    const authResult = result as AuthResult
+    expect(authResult.user).toEqual(mockUser)
+    expect(authResult.role).toBe('admin')
   })
 })
 

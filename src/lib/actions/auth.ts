@@ -49,7 +49,11 @@ export async function loginAction(
     if (isRedirectError(err)) {
       throw err
     }
-    // All auth/MFA errors → generic message (no credential enumeration)
+    // Banned users get a specific message (AC 6-4.2)
+    if (err instanceof Error && err.message.toLowerCase().includes('banned')) {
+      return { error: 'Account disabled. Contact your administrator.', rateLimited: false }
+    }
+    // All other auth/MFA errors → generic message (no credential enumeration)
     return { error: 'Invalid email or password', rateLimited: false }
   }
 }

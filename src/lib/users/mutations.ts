@@ -53,6 +53,21 @@ export class LastSuperAdminError extends Error {
 }
 
 /**
+ * Count active (unbanned) super admins. Used by last-super-admin guard.
+ * Excludes banned users to prevent system lockout edge case.
+ */
+async function countActiveSuperAdmins(
+  serviceClient: ReturnType<typeof createServiceClient>,
+): Promise<number> {
+  const { data: { users } } = await serviceClient.auth.admin.listUsers()
+  return users.filter(
+    (u) =>
+      u.app_metadata?.role === 'super_admin' &&
+      (!u.banned_until || new Date(u.banned_until as string) <= new Date()),
+  ).length
+}
+
+/**
  * Create a new CMS user via Supabase Auth Admin API.
  * Two-step flow: createUser (with role in app_metadata) → inviteUserByEmail.
  *
@@ -121,11 +136,7 @@ export async function updateCmsUserRole(
 
   // Last Super Admin check: only when demoting FROM super_admin
   if (currentRole === 'super_admin' && input.role !== 'super_admin') {
-    const { data: { users } } = await serviceClient.auth.admin.listUsers()
-    const superAdminCount = users.filter(
-      (u) => u.app_metadata?.role === 'super_admin',
-    ).length
-    if (superAdminCount <= 1) {
+    if (await countActiveSuperAdmins(serviceClient) <= 1) {
       throw new LastSuperAdminError()
     }
   }
@@ -139,4 +150,119 @@ export async function updateCmsUserRole(
   }
 
   return transformAuthUser(data.user)
+}
+
+/**
+ * Disable a CMS user by banning them via Supabase Auth Admin API.
+ * Sets ban_duration to ~100 years, effectively blocking login.
+ *
+ * @param userId - The user ID to disable
+ * @param currentAuthUserId - The ID of the authenticated admin (for self-action guard)
+ * @throws Error with "Cannot modify your own account" for self-action
+ * @throws LastSuperAdminError if disabling the last super admin
+ * @throws Error with "User not found" if userId doesn't exist
+ */
+export async function disableCmsUser(userId: string, currentAuthUserId: string): Promise<CmsUser> {
+  if (userId === currentAuthUserId) {
+    throw new Error('Cannot modify your own account')
+  }
+
+  const serviceClient = createServiceClient()
+
+  // Get target user for last-super-admin check
+  const { data: userData, error: getUserError } = await serviceClient.auth.admin.getUserById(userId)
+  if (getUserError || !userData.user) {
+    throw new Error('User not found')
+  }
+
+  // Last super admin guard (counts only active/unbanned SAs)
+  if (userData.user.app_metadata?.role === 'super_admin') {
+    if (await countActiveSuperAdmins(serviceClient) <= 1) {
+      throw new LastSuperAdminError()
+    }
+  }
+
+  const { data, error } = await serviceClient.auth.admin.updateUserById(userId, {
+    ban_duration: '876000h',
+  })
+
+  if (error) {
+    throw new Error(`Failed to disable user: ${error.message}`)
+  }
+
+  return transformAuthUser(data.user)
+}
+
+/**
+ * Enable (unban) a CMS user and clear deleted_at metadata.
+ * Handles both "Enable" (disabled user) and "Restore" (deleted user).
+ *
+ * @param userId - The user ID to enable/restore
+ * @throws Error with "User not found" if userId doesn't exist
+ */
+export async function enableCmsUser(userId: string): Promise<CmsUser> {
+  const serviceClient = createServiceClient()
+
+  // Get existing user to preserve app_metadata (CRITICAL: must spread to keep role)
+  const { data: userData, error: getUserError } = await serviceClient.auth.admin.getUserById(userId)
+  if (getUserError || !userData.user) {
+    throw new Error('User not found')
+  }
+
+  const { data, error } = await serviceClient.auth.admin.updateUserById(userId, {
+    ban_duration: 'none',
+    app_metadata: { ...userData.user.app_metadata, deleted_at: null },
+  })
+
+  if (error) {
+    throw new Error(`Failed to enable user: ${error.message}`)
+  }
+
+  return transformAuthUser(data.user)
+}
+
+/**
+ * Soft-delete a CMS user: ban + set app_metadata.deleted_at timestamp.
+ * Can be undone within 30 days by calling enableCmsUser (restore).
+ *
+ * @param userId - The user ID to delete
+ * @param currentAuthUserId - The ID of the authenticated admin (for self-action guard)
+ * @returns { email } on success (used by toast)
+ * @throws Error with "Cannot modify your own account" for self-action
+ * @throws LastSuperAdminError if deleting the last super admin
+ * @throws Error with "User not found" if userId doesn't exist
+ */
+export async function deleteCmsUser(
+  userId: string,
+  currentAuthUserId: string,
+): Promise<{ email: string }> {
+  if (userId === currentAuthUserId) {
+    throw new Error('Cannot modify your own account')
+  }
+
+  const serviceClient = createServiceClient()
+
+  // Get existing user for metadata merge + validation
+  const { data: userData, error: getUserError } = await serviceClient.auth.admin.getUserById(userId)
+  if (getUserError || !userData.user) {
+    throw new Error('User not found')
+  }
+
+  // Last super admin guard (counts only active/unbanned SAs)
+  if (userData.user.app_metadata?.role === 'super_admin') {
+    if (await countActiveSuperAdmins(serviceClient) <= 1) {
+      throw new LastSuperAdminError()
+    }
+  }
+
+  const { error } = await serviceClient.auth.admin.updateUserById(userId, {
+    ban_duration: '876000h',
+    app_metadata: { ...userData.user.app_metadata, deleted_at: new Date().toISOString() },
+  })
+
+  if (error) {
+    throw new Error(`Failed to delete user: ${error.message}`)
+  }
+
+  return { email: userData.user.email ?? '' }
 }

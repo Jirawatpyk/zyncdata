@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
-import { useCreateUser, useUpdateUserRole, useResetUserPassword } from './users'
+import { useCreateUser, useUpdateUserRole, useResetUserPassword, useDisableUser, useEnableUser, useDeleteUser } from './users'
 import { createQueryWrapper } from '@/lib/test-utils'
 
 const mockFetch = vi.fn()
@@ -17,6 +17,8 @@ describe('useCreateUser', () => {
       email: 'new@dxt.com',
       role: 'admin',
       isConfirmed: false,
+      isActive: true,
+      deletedAt: null,
       lastSignInAt: null,
       createdAt: '2026-02-14T00:00:00Z',
     }
@@ -49,6 +51,8 @@ describe('useCreateUser', () => {
       email: 'created@dxt.com',
       role: 'user',
       isConfirmed: false,
+      isActive: true,
+      deletedAt: null,
       lastSignInAt: null,
       createdAt: '2026-02-14T00:00:00Z',
     }
@@ -121,6 +125,8 @@ describe('useUpdateUserRole', () => {
       email: 'target@dxt.com',
       role: 'admin',
       isConfirmed: true,
+      isActive: true,
+      deletedAt: null,
       lastSignInAt: null,
       createdAt: '2026-01-01T00:00:00Z',
     }
@@ -153,6 +159,8 @@ describe('useUpdateUserRole', () => {
       email: 'updated@dxt.com',
       role: 'super_admin',
       isConfirmed: true,
+      isActive: true,
+      deletedAt: null,
       lastSignInAt: '2026-02-10T00:00:00Z',
       createdAt: '2026-01-01T00:00:00Z',
     }
@@ -295,5 +303,181 @@ describe('useResetUserPassword', () => {
     await waitFor(() => {
       expect(result.current.isError).toBe(true)
     })
+  })
+})
+
+describe('useDisableUser', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('should call POST /api/users/:userId/disable on mutate', async () => {
+    const disabledUser = {
+      id: 'user-002',
+      email: 'target@dxt.com',
+      role: 'admin',
+      isConfirmed: true,
+      isActive: false,
+      deletedAt: null,
+      lastSignInAt: null,
+      createdAt: '2026-01-01T00:00:00Z',
+    }
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ data: disabledUser, error: null }),
+    })
+
+    const { result } = renderHook(() => useDisableUser(), {
+      wrapper: createQueryWrapper(),
+    })
+
+    result.current.mutate('user-002')
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true)
+    })
+
+    expect(mockFetch).toHaveBeenCalledWith('/api/users/user-002/disable', {
+      method: 'POST',
+    })
+  })
+
+  it('should set error state on API failure', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 409,
+      json: () =>
+        Promise.resolve({
+          data: null,
+          error: { message: 'Cannot modify your own account', code: 'CONFLICT' },
+        }),
+    })
+
+    const { result } = renderHook(() => useDisableUser(), {
+      wrapper: createQueryWrapper(),
+    })
+
+    result.current.mutate('self-id')
+
+    await waitFor(() => {
+      expect(result.current.isError).toBe(true)
+    })
+
+    expect(result.current.error?.message).toBe('Cannot modify your own account')
+  })
+})
+
+describe('useEnableUser', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('should call POST /api/users/:userId/enable on mutate', async () => {
+    const enabledUser = {
+      id: 'user-002',
+      email: 'target@dxt.com',
+      role: 'admin',
+      isConfirmed: true,
+      isActive: true,
+      deletedAt: null,
+      lastSignInAt: null,
+      createdAt: '2026-01-01T00:00:00Z',
+    }
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ data: enabledUser, error: null }),
+    })
+
+    const { result } = renderHook(() => useEnableUser(), {
+      wrapper: createQueryWrapper(),
+    })
+
+    result.current.mutate('user-002')
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true)
+    })
+
+    expect(mockFetch).toHaveBeenCalledWith('/api/users/user-002/enable', {
+      method: 'POST',
+    })
+  })
+
+  it('should set error state on API failure', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 404,
+      json: () =>
+        Promise.resolve({
+          data: null,
+          error: { message: 'User not found', code: 'NOT_FOUND' },
+        }),
+    })
+
+    const { result } = renderHook(() => useEnableUser(), {
+      wrapper: createQueryWrapper(),
+    })
+
+    result.current.mutate('bad-id')
+
+    await waitFor(() => {
+      expect(result.current.isError).toBe(true)
+    })
+
+    expect(result.current.error?.message).toBe('User not found')
+  })
+})
+
+describe('useDeleteUser', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('should call DELETE /api/users/:userId on mutate', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ data: { email: 'del@dxt.com' }, error: null }),
+    })
+
+    const { result } = renderHook(() => useDeleteUser(), {
+      wrapper: createQueryWrapper(),
+    })
+
+    result.current.mutate('user-002')
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true)
+    })
+
+    expect(mockFetch).toHaveBeenCalledWith('/api/users/user-002', {
+      method: 'DELETE',
+    })
+    expect(result.current.data).toEqual({ email: 'del@dxt.com' })
+  })
+
+  it('should set error state on API failure', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 409,
+      json: () =>
+        Promise.resolve({
+          data: null,
+          error: { message: 'At least one Super Admin is required', code: 'CONFLICT' },
+        }),
+    })
+
+    const { result } = renderHook(() => useDeleteUser(), {
+      wrapper: createQueryWrapper(),
+    })
+
+    result.current.mutate('sa-only')
+
+    await waitFor(() => {
+      expect(result.current.isError).toBe(true)
+    })
+
+    expect(result.current.error?.message).toBe('At least one Super Admin is required')
   })
 })

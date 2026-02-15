@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { createCmsUser, updateCmsUserRole, LastSuperAdminError, resetCmsUserPassword } from './mutations'
+import { createCmsUser, updateCmsUserRole, LastSuperAdminError, resetCmsUserPassword, disableCmsUser, enableCmsUser, deleteCmsUser } from './mutations'
 
 // Mock server-only (no-op)
 vi.mock('server-only', () => ({}))
@@ -59,6 +59,8 @@ describe('createCmsUser', () => {
       email: 'new@dxt.com',
       role: 'admin',
       isConfirmed: false,
+      isActive: true,
+      deletedAt: null,
       lastSignInAt: null,
       createdAt: '2026-02-14T00:00:00Z',
     })
@@ -158,6 +160,8 @@ describe('updateCmsUserRole', () => {
       email: 'admin@dxt.com',
       role: 'user',
       isConfirmed: true,
+      isActive: true,
+      deletedAt: null,
       lastSignInAt: '2026-02-10T00:00:00Z',
       createdAt: '2026-01-01T00:00:00Z',
     })
@@ -294,5 +298,279 @@ describe('resetCmsUserPassword', () => {
       redirectTo: '/auth/update-password',
     })
     expect(result).toEqual({ email: 'reset@dxt.com' })
+  })
+})
+
+describe('disableCmsUser', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('should ban user with 876000h duration', async () => {
+    mockGetUserById.mockResolvedValue({
+      data: { user: { id: 'user-002', app_metadata: { role: 'admin' } } },
+      error: null,
+    })
+    const bannedUser = {
+      ...mockAuthUser,
+      id: 'user-002',
+      banned_until: '2126-01-01T00:00:00Z',
+    }
+    mockUpdateUserById.mockResolvedValue({ data: { user: bannedUser }, error: null })
+
+    const result = await disableCmsUser('user-002', 'current-admin')
+
+    expect(mockUpdateUserById).toHaveBeenCalledWith('user-002', { ban_duration: '876000h' })
+    expect(result.isActive).toBe(false)
+  })
+
+  it('should throw when trying to disable own account', async () => {
+    await expect(disableCmsUser('admin-self', 'admin-self')).rejects.toThrow(
+      'Cannot modify your own account',
+    )
+    expect(mockGetUserById).not.toHaveBeenCalled()
+  })
+
+  it('should throw LastSuperAdminError when disabling the last super admin', async () => {
+    mockGetUserById.mockResolvedValue({
+      data: { user: { id: 'sa-only', app_metadata: { role: 'super_admin' } } },
+      error: null,
+    })
+    mockListUsers.mockResolvedValue({
+      data: { users: [
+        { id: 'sa-only', app_metadata: { role: 'super_admin' } },
+      ] },
+      error: null,
+    })
+
+    await expect(disableCmsUser('sa-only', 'other-admin')).rejects.toThrow(LastSuperAdminError)
+    expect(mockUpdateUserById).not.toHaveBeenCalled()
+  })
+
+  it('should allow disabling super admin when multiple active exist', async () => {
+    mockGetUserById.mockResolvedValue({
+      data: { user: { id: 'sa-1', app_metadata: { role: 'super_admin' } } },
+      error: null,
+    })
+    mockListUsers.mockResolvedValue({
+      data: { users: [
+        { id: 'sa-1', app_metadata: { role: 'super_admin' } },
+        { id: 'sa-2', app_metadata: { role: 'super_admin' } },
+      ] },
+      error: null,
+    })
+    const bannedUser = {
+      ...mockAuthUser,
+      id: 'sa-1',
+      banned_until: '2126-01-01T00:00:00Z',
+      app_metadata: { role: 'super_admin' },
+    }
+    mockUpdateUserById.mockResolvedValue({ data: { user: bannedUser }, error: null })
+
+    const result = await disableCmsUser('sa-1', 'sa-2')
+
+    expect(mockUpdateUserById).toHaveBeenCalledWith('sa-1', { ban_duration: '876000h' })
+    expect(result.isActive).toBe(false)
+  })
+
+  it('should throw LastSuperAdminError when other super admin is already banned', async () => {
+    mockGetUserById.mockResolvedValue({
+      data: { user: { id: 'sa-2', app_metadata: { role: 'super_admin' } } },
+      error: null,
+    })
+    mockListUsers.mockResolvedValue({
+      data: { users: [
+        { id: 'sa-1', app_metadata: { role: 'super_admin' }, banned_until: '2126-01-01T00:00:00Z' },
+        { id: 'sa-2', app_metadata: { role: 'super_admin' } },
+      ] },
+      error: null,
+    })
+
+    await expect(disableCmsUser('sa-2', 'other-admin')).rejects.toThrow(LastSuperAdminError)
+    expect(mockUpdateUserById).not.toHaveBeenCalled()
+  })
+
+  it('should throw when user not found', async () => {
+    mockGetUserById.mockResolvedValue({
+      data: { user: null },
+      error: { message: 'User not found' },
+    })
+
+    await expect(disableCmsUser('bad-id', 'current-admin')).rejects.toThrow('User not found')
+    expect(mockUpdateUserById).not.toHaveBeenCalled()
+  })
+
+  it('should throw when updateUserById fails', async () => {
+    mockGetUserById.mockResolvedValue({
+      data: { user: { id: 'user-002', app_metadata: { role: 'admin' } } },
+      error: null,
+    })
+    mockUpdateUserById.mockResolvedValue({
+      data: { user: null },
+      error: { message: 'Service error' },
+    })
+
+    await expect(disableCmsUser('user-002', 'current-admin')).rejects.toThrow(
+      'Failed to disable user: Service error',
+    )
+  })
+})
+
+describe('enableCmsUser', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('should unban user and clear deleted_at', async () => {
+    mockGetUserById.mockResolvedValue({
+      data: { user: { id: 'user-002', app_metadata: { role: 'admin', deleted_at: '2026-02-14T00:00:00Z' } } },
+      error: null,
+    })
+    const unbannedUser = {
+      ...mockAuthUser,
+      id: 'user-002',
+      app_metadata: { role: 'admin', deleted_at: null },
+    }
+    mockUpdateUserById.mockResolvedValue({ data: { user: unbannedUser }, error: null })
+
+    const result = await enableCmsUser('user-002')
+
+    expect(mockUpdateUserById).toHaveBeenCalledWith('user-002', {
+      ban_duration: 'none',
+      app_metadata: { role: 'admin', deleted_at: null },
+    })
+    expect(result.isActive).toBe(true)
+    expect(result.deletedAt).toBeNull()
+  })
+
+  it('should preserve existing app_metadata role when clearing deleted_at', async () => {
+    mockGetUserById.mockResolvedValue({
+      data: { user: { id: 'user-003', app_metadata: { role: 'super_admin', deleted_at: '2026-02-14T00:00:00Z' } } },
+      error: null,
+    })
+    const unbannedUser = {
+      ...mockAuthUser,
+      id: 'user-003',
+      app_metadata: { role: 'super_admin', deleted_at: null },
+    }
+    mockUpdateUserById.mockResolvedValue({ data: { user: unbannedUser }, error: null })
+
+    await enableCmsUser('user-003')
+
+    expect(mockUpdateUserById).toHaveBeenCalledWith('user-003', {
+      ban_duration: 'none',
+      app_metadata: { role: 'super_admin', deleted_at: null },
+    })
+  })
+
+  it('should throw when user not found', async () => {
+    mockGetUserById.mockResolvedValue({
+      data: { user: null },
+      error: { message: 'User not found' },
+    })
+
+    await expect(enableCmsUser('bad-id')).rejects.toThrow('User not found')
+    expect(mockUpdateUserById).not.toHaveBeenCalled()
+  })
+
+  it('should throw when updateUserById fails', async () => {
+    mockGetUserById.mockResolvedValue({
+      data: { user: { id: 'user-002', app_metadata: { role: 'admin' } } },
+      error: null,
+    })
+    mockUpdateUserById.mockResolvedValue({
+      data: { user: null },
+      error: { message: 'Service error' },
+    })
+
+    await expect(enableCmsUser('user-002')).rejects.toThrow(
+      'Failed to enable user: Service error',
+    )
+  })
+})
+
+describe('deleteCmsUser', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('should ban user and set deleted_at in app_metadata', async () => {
+    mockGetUserById.mockResolvedValue({
+      data: { user: { id: 'user-002', email: 'del@dxt.com', app_metadata: { role: 'admin' } } },
+      error: null,
+    })
+    mockUpdateUserById.mockResolvedValue({ data: { user: mockAuthUser }, error: null })
+
+    const result = await deleteCmsUser('user-002', 'current-admin')
+
+    expect(mockUpdateUserById).toHaveBeenCalledWith('user-002', {
+      ban_duration: '876000h',
+      app_metadata: { role: 'admin', deleted_at: expect.any(String) },
+    })
+    expect(result).toEqual({ email: 'del@dxt.com' })
+  })
+
+  it('should throw when trying to delete own account', async () => {
+    await expect(deleteCmsUser('admin-self', 'admin-self')).rejects.toThrow(
+      'Cannot modify your own account',
+    )
+    expect(mockGetUserById).not.toHaveBeenCalled()
+  })
+
+  it('should throw LastSuperAdminError when deleting the last super admin', async () => {
+    mockGetUserById.mockResolvedValue({
+      data: { user: { id: 'sa-only', email: 'sa@dxt.com', app_metadata: { role: 'super_admin' } } },
+      error: null,
+    })
+    mockListUsers.mockResolvedValue({
+      data: { users: [
+        { id: 'sa-only', app_metadata: { role: 'super_admin' } },
+      ] },
+      error: null,
+    })
+
+    await expect(deleteCmsUser('sa-only', 'other-admin')).rejects.toThrow(LastSuperAdminError)
+    expect(mockUpdateUserById).not.toHaveBeenCalled()
+  })
+
+  it('should throw LastSuperAdminError when other super admin is already banned', async () => {
+    mockGetUserById.mockResolvedValue({
+      data: { user: { id: 'sa-2', email: 'sa2@dxt.com', app_metadata: { role: 'super_admin' } } },
+      error: null,
+    })
+    mockListUsers.mockResolvedValue({
+      data: { users: [
+        { id: 'sa-1', app_metadata: { role: 'super_admin' }, banned_until: '2126-01-01T00:00:00Z' },
+        { id: 'sa-2', app_metadata: { role: 'super_admin' } },
+      ] },
+      error: null,
+    })
+
+    await expect(deleteCmsUser('sa-2', 'other-admin')).rejects.toThrow(LastSuperAdminError)
+    expect(mockUpdateUserById).not.toHaveBeenCalled()
+  })
+
+  it('should throw when user not found', async () => {
+    mockGetUserById.mockResolvedValue({
+      data: { user: null },
+      error: { message: 'User not found' },
+    })
+
+    await expect(deleteCmsUser('bad-id', 'current-admin')).rejects.toThrow('User not found')
+  })
+
+  it('should throw when updateUserById fails', async () => {
+    mockGetUserById.mockResolvedValue({
+      data: { user: { id: 'user-002', email: 'del@dxt.com', app_metadata: { role: 'admin' } } },
+      error: null,
+    })
+    mockUpdateUserById.mockResolvedValue({
+      data: { user: null },
+      error: { message: 'Service error' },
+    })
+
+    await expect(deleteCmsUser('user-002', 'current-admin')).rejects.toThrow(
+      'Failed to delete user: Service error',
+    )
   })
 })

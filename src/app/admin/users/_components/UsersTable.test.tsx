@@ -297,4 +297,105 @@ describe('UsersTable', () => {
       expect(screen.getByTestId('reset-password-dialog')).toBeInTheDocument()
     })
   })
+
+  it('should display Disabled badge for banned users', async () => {
+    const users = [
+      createMockCmsUser({ id: 'u-dis', email: 'disabled@dxt.com', isActive: false, deletedAt: null }),
+    ]
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ data: users, error: null }),
+    })
+
+    render(<UsersTable currentAuthUserId="current-user-id" />, { wrapper: createQueryWrapper() })
+
+    await waitFor(() => {
+      expect(screen.getByText('Disabled')).toBeInTheDocument()
+    })
+  })
+
+  it('should display Deleted badge for soft-deleted users', async () => {
+    const users = [
+      createMockCmsUser({ id: 'u-del', email: 'deleted@dxt.com', isActive: false, deletedAt: '2026-02-14T00:00:00Z' }),
+    ]
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ data: users, error: null }),
+    })
+
+    render(<UsersTable currentAuthUserId="current-user-id" />, { wrapper: createQueryWrapper() })
+
+    await waitFor(() => {
+      expect(screen.getByText('Deleted')).toBeInTheDocument()
+    })
+  })
+
+  it('should show Disable and Delete actions for active users', async () => {
+    const users = [
+      createMockCmsUser({ id: 'user-active', email: 'active@dxt.com', isActive: true }),
+    ]
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ data: users, error: null }),
+    })
+
+    render(<UsersTable currentAuthUserId="current-user-id" />, { wrapper: createQueryWrapper() })
+
+    await waitFor(() => {
+      expect(screen.getByTestId('user-actions-user-active')).toBeInTheDocument()
+    })
+
+    fireEvent.pointerDown(screen.getByTestId('user-actions-user-active'), { button: 0, pointerId: 1, pointerType: 'mouse' })
+
+    await waitFor(() => {
+      expect(screen.getByTestId('disable-user-active')).toBeInTheDocument()
+      expect(screen.getByTestId('delete-user-active')).toBeInTheDocument()
+    })
+  })
+
+  it('should show Enable action for disabled users', async () => {
+    const users = [
+      createMockCmsUser({ id: 'user-dis', email: 'dis@dxt.com', isActive: false, deletedAt: null }),
+    ]
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ data: users, error: null }),
+    })
+
+    render(<UsersTable currentAuthUserId="current-user-id" />, { wrapper: createQueryWrapper() })
+
+    await waitFor(() => {
+      expect(screen.getByTestId('user-actions-user-dis')).toBeInTheDocument()
+    })
+
+    fireEvent.pointerDown(screen.getByTestId('user-actions-user-dis'), { button: 0, pointerId: 1, pointerType: 'mouse' })
+
+    await waitFor(() => {
+      expect(screen.getByTestId('enable-user-dis')).toBeInTheDocument()
+    })
+    // Should NOT show Change Role or Reset Password for disabled users
+    expect(screen.queryByTestId('change-role-user-dis')).not.toBeInTheDocument()
+  })
+
+  it('should show Restore action for deleted users', async () => {
+    const users = [
+      createMockCmsUser({ id: 'user-del', email: 'del@dxt.com', isActive: false, deletedAt: '2026-02-14T00:00:00Z' }),
+    ]
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ data: users, error: null }),
+    })
+
+    render(<UsersTable currentAuthUserId="current-user-id" />, { wrapper: createQueryWrapper() })
+
+    await waitFor(() => {
+      expect(screen.getByTestId('user-actions-user-del')).toBeInTheDocument()
+    })
+
+    fireEvent.pointerDown(screen.getByTestId('user-actions-user-del'), { button: 0, pointerId: 1, pointerType: 'mouse' })
+
+    await waitFor(() => {
+      expect(screen.getByTestId('restore-user-del')).toBeInTheDocument()
+    })
+  })
 })

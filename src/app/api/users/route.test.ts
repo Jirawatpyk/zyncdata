@@ -64,8 +64,8 @@ describe('GET /api/users', () => {
 
   it('should return users when authenticated as super_admin', async () => {
     const mockUsers = [
-      { id: 'u1', email: 'admin@dxt.com', role: 'admin', isConfirmed: true, lastSignInAt: null, createdAt: '2026-01-01T00:00:00Z' },
-      { id: 'u2', email: 'user@dxt.com', role: 'user', isConfirmed: false, lastSignInAt: null, createdAt: '2026-02-01T00:00:00Z' },
+      { id: 'u1', email: 'admin@dxt.com', role: 'admin', isConfirmed: true, isActive: true, deletedAt: null, lastSignInAt: null, createdAt: '2026-01-01T00:00:00Z' },
+      { id: 'u2', email: 'user@dxt.com', role: 'user', isConfirmed: false, isActive: true, deletedAt: null, lastSignInAt: null, createdAt: '2026-02-01T00:00:00Z' },
     ]
     mockRequireApiAuth.mockResolvedValue(createMockAuth({ role: 'super_admin' }))
     mockIsAuthError.mockReturnValue(false)
@@ -132,6 +132,8 @@ describe('POST /api/users', () => {
       email: 'new@dxt.com',
       role: 'admin',
       isConfirmed: false,
+      isActive: true,
+      deletedAt: null,
       lastSignInAt: null,
       createdAt: '2026-02-14T00:00:00Z',
     }

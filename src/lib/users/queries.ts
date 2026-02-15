@@ -6,11 +6,14 @@ import type { User as SupabaseUser } from '@supabase/supabase-js'
 
 /** Transform Supabase Auth user to CmsUser (snake_case → camelCase) */
 export function transformAuthUser(authUser: SupabaseUser): CmsUser {
+  const bannedUntil = authUser.banned_until as string | undefined
   return {
     id: authUser.id,
     email: authUser.email ?? '',
     role: (authUser.app_metadata?.role ?? 'user') as AllRole,
     isConfirmed: !!authUser.email_confirmed_at,
+    isActive: !bannedUntil || new Date(bannedUntil) <= new Date(),
+    deletedAt: (authUser.app_metadata?.deleted_at as string) ?? null,
     lastSignInAt: authUser.last_sign_in_at ?? null,
     createdAt: authUser.created_at,
   }

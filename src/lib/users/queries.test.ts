@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { listCmsUsers } from './queries'
+import { listCmsUsers, transformAuthUser } from './queries'
+import type { User as SupabaseUser } from '@supabase/supabase-js'
 
 // Mock server-only (no-op)
 vi.mock('server-only', () => ({}))
@@ -54,6 +55,8 @@ describe('listCmsUsers', () => {
       email: 'admin@dxt.com',
       role: 'admin',
       isConfirmed: true,
+      isActive: true,
+      deletedAt: null,
       lastSignInAt: '2026-02-14T10:00:00Z',
       createdAt: '2026-01-01T00:00:00Z',
     })
@@ -62,6 +65,8 @@ describe('listCmsUsers', () => {
       email: 'viewer@dxt.com',
       role: 'user',
       isConfirmed: false,
+      isActive: true,
+      deletedAt: null,
       lastSignInAt: null,
       createdAt: '2026-02-10T00:00:00Z',
     })
@@ -126,5 +131,59 @@ describe('listCmsUsers', () => {
     })
 
     await expect(listCmsUsers()).rejects.toThrow('Failed to list users: Service unavailable')
+  })
+})
+
+describe('transformAuthUser', () => {
+  const baseAuthUser = {
+    id: 'user-1',
+    email: 'test@dxt.com',
+    app_metadata: { role: 'admin' },
+    email_confirmed_at: '2026-01-01T00:00:00Z',
+    last_sign_in_at: null,
+    created_at: '2026-01-01T00:00:00Z',
+  } as unknown as SupabaseUser
+
+  it('should set isActive true when user is not banned', () => {
+    const result = transformAuthUser(baseAuthUser)
+    expect(result.isActive).toBe(true)
+    expect(result.deletedAt).toBeNull()
+  })
+
+  it('should set isActive false when banned_until is in the future', () => {
+    const bannedUser = {
+      ...baseAuthUser,
+      banned_until: '2126-01-01T00:00:00Z',
+    } as unknown as SupabaseUser
+
+    const result = transformAuthUser(bannedUser)
+    expect(result.isActive).toBe(false)
+  })
+
+  it('should set isActive true when banned_until is in the past', () => {
+    const expiredBanUser = {
+      ...baseAuthUser,
+      banned_until: '2020-01-01T00:00:00Z',
+    } as unknown as SupabaseUser
+
+    const result = transformAuthUser(expiredBanUser)
+    expect(result.isActive).toBe(true)
+  })
+
+  it('should populate deletedAt from app_metadata.deleted_at', () => {
+    const deletedUser = {
+      ...baseAuthUser,
+      banned_until: '2126-01-01T00:00:00Z',
+      app_metadata: { role: 'admin', deleted_at: '2026-02-14T12:00:00Z' },
+    } as unknown as SupabaseUser
+
+    const result = transformAuthUser(deletedUser)
+    expect(result.isActive).toBe(false)
+    expect(result.deletedAt).toBe('2026-02-14T12:00:00Z')
+  })
+
+  it('should default deletedAt to null when app_metadata.deleted_at is missing', () => {
+    const result = transformAuthUser(baseAuthUser)
+    expect(result.deletedAt).toBeNull()
   })
 })

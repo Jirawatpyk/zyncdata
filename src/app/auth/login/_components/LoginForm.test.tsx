@@ -10,6 +10,12 @@ vi.mock('@/lib/actions/auth', () => ({
   loginAction: (...args: unknown[]) => mockLoginAction(...args),
 }))
 
+// Mock useSearchParams
+const mockSearchParams = new URLSearchParams()
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => mockSearchParams,
+}))
+
 // Mock useActionState to return controlled state
 let mockState = { error: null as string | null, rateLimited: false }
 const mockFormAction = vi.fn()
@@ -25,6 +31,8 @@ vi.mock('react', async (importOriginal) => {
 beforeEach(() => {
   vi.clearAllMocks()
   mockState = { error: null, rateLimited: false }
+  // Reset search params
+  mockSearchParams.delete('error')
 })
 
 describe('LoginForm', () => {
@@ -142,5 +150,23 @@ describe('LoginForm', () => {
     const { container } = render(<LoginForm />)
     const results = await axe(container)
     expect(results).toHaveNoViolations()
+  })
+
+  it('should display account disabled message from URL error param', () => {
+    mockSearchParams.set('error', 'account_disabled')
+    render(<LoginForm />)
+
+    const urlError = screen.getByTestId('url-error')
+    expect(urlError).toBeInTheDocument()
+    expect(urlError).toHaveTextContent('Account disabled. Contact your administrator.')
+  })
+
+  it('should hide URL error when form action produces an error', () => {
+    mockSearchParams.set('error', 'account_disabled')
+    mockState = { error: 'Invalid email or password', rateLimited: false }
+    render(<LoginForm />)
+
+    expect(screen.queryByTestId('url-error')).not.toBeInTheDocument()
+    expect(screen.getByTestId('login-error')).toHaveTextContent('Invalid email or password')
   })
 })

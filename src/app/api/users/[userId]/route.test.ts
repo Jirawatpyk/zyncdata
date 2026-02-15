@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextResponse } from 'next/server'
-import { PATCH } from './route'
+import { PATCH, DELETE } from './route'
 import { LastSuperAdminError } from '@/lib/users/mutations'
 import { createMockAuth } from '@/lib/test-utils/mock-factories'
 
 const mockRequireApiAuth = vi.fn()
 const mockIsAuthError = vi.fn()
 const mockUpdateCmsUserRole = vi.fn()
+const mockDeleteCmsUser = vi.fn()
 const mockListCmsUsers = vi.fn()
 
 vi.mock('@/lib/auth/guard', () => ({
@@ -19,6 +20,7 @@ vi.mock('@/lib/users/mutations', async (importOriginal) => {
   return {
     ...actual,
     updateCmsUserRole: (...args: unknown[]) => mockUpdateCmsUserRole(...args),
+    deleteCmsUser: (...args: unknown[]) => mockDeleteCmsUser(...args),
   }
 })
 
@@ -93,13 +95,15 @@ describe('PATCH /api/users/[userId]', () => {
       email: 'target@dxt.com',
       role: 'admin',
       isConfirmed: true,
+      isActive: true,
+      deletedAt: null,
       lastSignInAt: null,
       createdAt: '2026-01-01T00:00:00Z',
     }
     mockRequireApiAuth.mockResolvedValue(createMockAuth({ role: 'super_admin' }))
     mockIsAuthError.mockReturnValue(false)
     mockListCmsUsers.mockResolvedValue([
-      { id: 'user-002', email: 'target@dxt.com', role: 'user', isConfirmed: true, lastSignInAt: null, createdAt: '2026-01-01T00:00:00Z' },
+      { id: 'user-002', email: 'target@dxt.com', role: 'user', isConfirmed: true, isActive: true, deletedAt: null, lastSignInAt: null, createdAt: '2026-01-01T00:00:00Z' },
     ])
     mockUpdateCmsUserRole.mockResolvedValue(updatedUser)
 
@@ -116,7 +120,7 @@ describe('PATCH /api/users/[userId]', () => {
     mockRequireApiAuth.mockResolvedValue(createMockAuth({ role: 'super_admin' }))
     mockIsAuthError.mockReturnValue(false)
     mockListCmsUsers.mockResolvedValue([
-      { id: 'sa-only', email: 'sa@dxt.com', role: 'super_admin', isConfirmed: true, lastSignInAt: null, createdAt: '2026-01-01T00:00:00Z' },
+      { id: 'sa-only', email: 'sa@dxt.com', role: 'super_admin', isConfirmed: true, isActive: true, deletedAt: null, lastSignInAt: null, createdAt: '2026-01-01T00:00:00Z' },
     ])
     mockUpdateCmsUserRole.mockRejectedValue(new LastSuperAdminError())
 
@@ -147,7 +151,7 @@ describe('PATCH /api/users/[userId]', () => {
     mockRequireApiAuth.mockResolvedValue(createMockAuth({ role: 'super_admin' }))
     mockIsAuthError.mockReturnValue(false)
     mockListCmsUsers.mockResolvedValue([
-      { id: 'user-002', email: 'target@dxt.com', role: 'user', isConfirmed: true, lastSignInAt: null, createdAt: '2026-01-01T00:00:00Z' },
+      { id: 'user-002', email: 'target@dxt.com', role: 'user', isConfirmed: true, isActive: true, deletedAt: null, lastSignInAt: null, createdAt: '2026-01-01T00:00:00Z' },
     ])
     mockUpdateCmsUserRole.mockRejectedValue(new Error('Database connection failed'))
 
@@ -181,5 +185,81 @@ describe('PATCH /api/users/[userId]', () => {
 
     expect(response.status).toBe(400)
     expect(body.error.code).toBe('VALIDATION_ERROR')
+  })
+})
+
+describe('DELETE /api/users/[userId]', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('should return 401 when not authenticated', async () => {
+    const authErrorResponse = NextResponse.json(
+      { data: null, error: { message: 'Unauthorized', code: 'UNAUTHORIZED' } },
+      { status: 401 },
+    )
+    mockRequireApiAuth.mockResolvedValue(authErrorResponse)
+    mockIsAuthError.mockReturnValue(true)
+
+    const request = new Request('http://localhost/api/users/user-002', { method: 'DELETE' })
+    const response = await DELETE(request, { params: createParams('user-002') })
+
+    expect(response).toBe(authErrorResponse)
+    expect(mockDeleteCmsUser).not.toHaveBeenCalled()
+  })
+
+  it('should delete user and return 200 on success', async () => {
+    mockRequireApiAuth.mockResolvedValue(createMockAuth({ role: 'super_admin' }))
+    mockIsAuthError.mockReturnValue(false)
+    mockDeleteCmsUser.mockResolvedValue({ email: 'del@dxt.com' })
+
+    const request = new Request('http://localhost/api/users/user-002', { method: 'DELETE' })
+    const response = await DELETE(request, { params: createParams('user-002') })
+    const body = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(body).toEqual({ data: { email: 'del@dxt.com' }, error: null })
+    expect(mockDeleteCmsUser).toHaveBeenCalledWith('user-002', 'user-123')
+  })
+
+  it('should return 409 for self-action', async () => {
+    mockRequireApiAuth.mockResolvedValue(
+      createMockAuth({ user: { id: 'user-002' } as never, role: 'super_admin' }),
+    )
+    mockIsAuthError.mockReturnValue(false)
+    mockDeleteCmsUser.mockRejectedValue(new Error('Cannot modify your own account'))
+
+    const request = new Request('http://localhost/api/users/user-002', { method: 'DELETE' })
+    const response = await DELETE(request, { params: createParams('user-002') })
+    const body = await response.json()
+
+    expect(response.status).toBe(409)
+    expect(body.error.message).toBe('Cannot modify your own account')
+  })
+
+  it('should return 409 for last super admin', async () => {
+    mockRequireApiAuth.mockResolvedValue(createMockAuth({ role: 'super_admin' }))
+    mockIsAuthError.mockReturnValue(false)
+    mockDeleteCmsUser.mockRejectedValue(new LastSuperAdminError())
+
+    const request = new Request('http://localhost/api/users/sa-only', { method: 'DELETE' })
+    const response = await DELETE(request, { params: createParams('sa-only') })
+    const body = await response.json()
+
+    expect(response.status).toBe(409)
+    expect(body.error.message).toBe('At least one Super Admin is required')
+  })
+
+  it('should return 500 for unexpected errors', async () => {
+    mockRequireApiAuth.mockResolvedValue(createMockAuth({ role: 'super_admin' }))
+    mockIsAuthError.mockReturnValue(false)
+    mockDeleteCmsUser.mockRejectedValue(new Error('Database error'))
+
+    const request = new Request('http://localhost/api/users/user-002', { method: 'DELETE' })
+    const response = await DELETE(request, { params: createParams('user-002') })
+    const body = await response.json()
+
+    expect(response.status).toBe(500)
+    expect(body.error.code).toBe('INTERNAL_ERROR')
   })
 })

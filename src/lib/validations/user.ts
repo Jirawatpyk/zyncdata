@@ -59,6 +59,8 @@ export interface CmsUser {
   email: string
   role: AllRole
   isConfirmed: boolean // email confirmed
+  isActive: boolean // not banned (banned_until is null or past)
+  deletedAt: string | null // app_metadata.deleted_at (soft-delete timestamp)
   lastSignInAt: string | null
   createdAt: string
 }

@@ -56,6 +56,12 @@ export async function requireAuth(minimumRole?: Role): Promise<AuthResult> {
     redirect('/auth/login')
   }
 
+  // Banned user session gap: reject even if JWT is still valid
+  const bannedUntil = user.banned_until as string | undefined
+  if (bannedUntil && new Date(bannedUntil) > new Date()) {
+    redirect('/auth/login?error=account_disabled')
+  }
+
   // Verify MFA is complete (AAL2) — prevents bypassing MFA by navigating directly.
   // TECH DEBT D3: Backup code login remains at aal1 (Supabase limitation).
   // RBAC guard workaround is in place. Revisit if Supabase adds native backup code AAL2 support.
@@ -106,6 +112,15 @@ export async function requireApiAuth(
     return NextResponse.json(
       { data: null, error: { message: 'Unauthorized', code: ErrorCode.UNAUTHORIZED } },
       { status: 401 },
+    )
+  }
+
+  // Banned user session gap: reject even if JWT is still valid
+  const apiBannedUntil = user.banned_until as string | undefined
+  if (apiBannedUntil && new Date(apiBannedUntil) > new Date()) {
+    return NextResponse.json(
+      { data: null, error: { message: 'Account disabled', code: ErrorCode.FORBIDDEN } },
+      { status: 403 },
     )
   }
 

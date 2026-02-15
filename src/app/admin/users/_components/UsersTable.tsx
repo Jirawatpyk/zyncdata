@@ -21,12 +21,16 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
-import { KeyRound, MoreHorizontal, UserCog } from 'lucide-react'
+import { Ban, KeyRound, MoreHorizontal, RotateCcw, ShieldCheck, Trash2, UserCog } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
+import { toast } from 'sonner'
 import type { CmsUser } from '@/lib/validations/user'
+import { useEnableUser } from '@/lib/admin/mutations/users'
 import AddUserDialog from './AddUserDialog'
 import EditRoleDialog from './EditRoleDialog'
 import ResetPasswordDialog from './ResetPasswordDialog'
+import DisableUserDialog from './DisableUserDialog'
+import DeleteUserDialog from './DeleteUserDialog'
 
 function getRoleBadgeVariant(role: string) {
   switch (role) {
@@ -52,11 +56,17 @@ function getRoleLabel(role: string) {
   }
 }
 
-function getStatusInfo(isConfirmed: boolean) {
-  if (isConfirmed) {
-    return { label: 'Active', variant: 'default' as const }
+function getStatusInfo(user: CmsUser): { label: string; variant: 'default' | 'secondary' | 'destructive' | 'outline'; className?: string } {
+  if (!user.isActive && user.deletedAt) {
+    return { label: 'Deleted', variant: 'destructive' }
   }
-  return { label: 'Invited', variant: 'outline' as const }
+  if (!user.isActive) {
+    return { label: 'Disabled', variant: 'secondary', className: 'bg-amber-100 text-amber-800 border-amber-200' }
+  }
+  if (!user.isConfirmed) {
+    return { label: 'Invited', variant: 'outline' }
+  }
+  return { label: 'Active', variant: 'default' }
 }
 
 interface UsersTableProps {
@@ -67,6 +77,19 @@ export default function UsersTable({ currentAuthUserId }: UsersTableProps) {
   const { data: users, isLoading, isError } = useQuery(usersQueryOptions)
   const [editingUser, setEditingUser] = useState<CmsUser | null>(null)
   const [resettingUser, setResettingUser] = useState<CmsUser | null>(null)
+  const [disablingUser, setDisablingUser] = useState<CmsUser | null>(null)
+  const [deletingUser, setDeletingUser] = useState<CmsUser | null>(null)
+  const enableUser = useEnableUser()
+
+  async function handleEnableUser(user: CmsUser) {
+    try {
+      await enableUser.mutateAsync(user.id)
+      toast.success(`User ${user.email} has been enabled`)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error'
+      toast.error('Failed to enable user', { description: message })
+    }
+  }
 
   if (isLoading) {
     return (
@@ -92,7 +115,6 @@ export default function UsersTable({ currentAuthUserId }: UsersTableProps) {
     )
   }
 
-  // Filter out only the super_admin user — show "no users" when only super_admin exists
   const displayUsers = users ?? []
 
   return (
@@ -121,7 +143,10 @@ export default function UsersTable({ currentAuthUserId }: UsersTableProps) {
           </TableHeader>
           <TableBody>
             {displayUsers.map((user) => {
-              const statusInfo = getStatusInfo(user.isConfirmed)
+              const statusInfo = getStatusInfo(user)
+              const isActive = user.isActive && !user.deletedAt
+              const isDisabled = !user.isActive && !user.deletedAt
+              const isDeleted = !user.isActive && !!user.deletedAt
               return (
                 <TableRow key={user.id} data-testid={`user-row-${user.id}`}>
                   <TableCell className="font-medium">{user.email}</TableCell>
@@ -131,7 +156,9 @@ export default function UsersTable({ currentAuthUserId }: UsersTableProps) {
                     </Badge>
                   </TableCell>
                   <TableCell>
-                    <Badge variant={statusInfo.variant}>{statusInfo.label}</Badge>
+                    <Badge variant={statusInfo.variant} className={statusInfo.className}>
+                      {statusInfo.label}
+                    </Badge>
                   </TableCell>
                   <TableCell className="text-muted-foreground">
                     {user.lastSignInAt
@@ -152,21 +179,57 @@ export default function UsersTable({ currentAuthUserId }: UsersTableProps) {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          <DropdownMenuItem
-                            onSelect={() => setEditingUser(user)}
-                            data-testid={`change-role-${user.id}`}
-                          >
-                            <UserCog className="mr-2 h-4 w-4" />
-                            Change Role
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onSelect={() => setResettingUser(user)}
-                            data-testid={`reset-password-${user.id}`}
-                          >
-                            <KeyRound className="mr-2 h-4 w-4" />
-                            Reset Password
-                          </DropdownMenuItem>
-                          {/* Story 6-4 actions */}
+                          {isActive && (
+                            <>
+                              <DropdownMenuItem
+                                onSelect={() => setEditingUser(user)}
+                                data-testid={`change-role-${user.id}`}
+                              >
+                                <UserCog className="mr-2 h-4 w-4" />
+                                Change Role
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onSelect={() => setResettingUser(user)}
+                                data-testid={`reset-password-${user.id}`}
+                              >
+                                <KeyRound className="mr-2 h-4 w-4" />
+                                Reset Password
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onSelect={() => setDisablingUser(user)}
+                                data-testid={`disable-${user.id}`}
+                              >
+                                <Ban className="mr-2 h-4 w-4" />
+                                Disable
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onSelect={() => setDeletingUser(user)}
+                                className="text-destructive"
+                                data-testid={`delete-${user.id}`}
+                              >
+                                <Trash2 className="mr-2 h-4 w-4" />
+                                Delete
+                              </DropdownMenuItem>
+                            </>
+                          )}
+                          {isDisabled && (
+                            <DropdownMenuItem
+                              onSelect={() => handleEnableUser(user)}
+                              data-testid={`enable-${user.id}`}
+                            >
+                              <ShieldCheck className="mr-2 h-4 w-4" />
+                              Enable
+                            </DropdownMenuItem>
+                          )}
+                          {isDeleted && (
+                            <DropdownMenuItem
+                              onSelect={() => handleEnableUser(user)}
+                              data-testid={`restore-${user.id}`}
+                            >
+                              <RotateCcw className="mr-2 h-4 w-4" />
+                              Restore
+                            </DropdownMenuItem>
+                          )}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     )}
@@ -194,6 +257,26 @@ export default function UsersTable({ currentAuthUserId }: UsersTableProps) {
           open={!!resettingUser}
           onOpenChange={(open) => {
             if (!open) setResettingUser(null)
+          }}
+        />
+      )}
+
+      {disablingUser && (
+        <DisableUserDialog
+          user={disablingUser}
+          open={!!disablingUser}
+          onOpenChange={(open) => {
+            if (!open) setDisablingUser(null)
+          }}
+        />
+      )}
+
+      {deletingUser && (
+        <DeleteUserDialog
+          user={deletingUser}
+          open={!!deletingUser}
+          onOpenChange={(open) => {
+            if (!open) setDeletingUser(null)
           }}
         />
       )}
