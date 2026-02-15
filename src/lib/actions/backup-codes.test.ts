@@ -6,6 +6,9 @@ const mockRedirect = vi.fn()
 const mockGenerateBackupCodes = vi.fn()
 const mockHashBackupCode = vi.fn()
 
+const mockRecordLoginEvent = vi.fn()
+const mockGetClientInfo = vi.fn()
+
 const mockFrom = vi.fn()
 const mockDelete = vi.fn()
 const mockInsert = vi.fn()
@@ -65,6 +68,11 @@ vi.mock('@/lib/supabase/server', () => ({
   createClient: () => Promise.resolve({ from: mockFrom }),
 }))
 
+vi.mock('@/lib/users/login-events', () => ({
+  recordLoginEvent: (...args: unknown[]) => mockRecordLoginEvent(...args),
+  getClientInfo: (...args: unknown[]) => mockGetClientInfo(...args),
+}))
+
 import { generateBackupCodesAction, verifyBackupCodeAction } from './backup-codes'
 import type { VerifyBackupCodeState } from './backup-codes'
 
@@ -91,6 +99,8 @@ beforeEach(() => {
     hashedCodes: ['hash1', 'hash2', 'hash3', 'hash4', 'hash5', 'hash6', 'hash7', 'hash8'],
   })
   mockHashBackupCode.mockReturnValue('matched-hash')
+  mockRecordLoginEvent.mockResolvedValue(undefined)
+  mockGetClientInfo.mockResolvedValue({ ipAddress: '1.2.3.4', userAgent: 'TestAgent' })
 })
 
 describe('generateBackupCodesAction', () => {
@@ -265,6 +275,48 @@ describe('verifyBackupCodeAction', () => {
       rateLimited: false,
       success: false,
       remainingCodes: null,
+    })
+  })
+
+  it('should record login_success event on valid backup code', async () => {
+    mockSingle.mockReturnValue({ data: { id: 'code-uuid-1' }, error: null })
+    const selectCallCount = { current: 0 }
+    mockSelect.mockImplementation((...args: unknown[]) => {
+      selectCallCount.current++
+      if (selectCallCount.current > 1 && args[0] === '*') {
+        return {
+          eq: vi.fn().mockReturnValue({
+            is: vi.fn().mockReturnValue({ count: 5 }),
+          }),
+        }
+      }
+      return { eq: mockEq, is: mockIs, single: mockSingle }
+    })
+
+    await verifyBackupCodeAction(initialVerifyState, buildFormData('A1B2C3D4'))
+
+    expect(mockRecordLoginEvent).toHaveBeenCalledWith({
+      userId: 'user-1',
+      email: 'admin@dxt-ai.com',
+      eventType: 'login_success',
+      ipAddress: '1.2.3.4',
+      userAgent: 'TestAgent',
+      metadata: { mfa_method: 'backup_code' },
+    })
+  })
+
+  it('should record mfa_failure event on invalid backup code', async () => {
+    mockSingle.mockReturnValue({ data: null, error: { code: 'PGRST116', message: 'not found' } })
+
+    await verifyBackupCodeAction(initialVerifyState, buildFormData('A1B2C3D4'))
+
+    expect(mockRecordLoginEvent).toHaveBeenCalledWith({
+      userId: 'user-1',
+      email: 'admin@dxt-ai.com',
+      eventType: 'mfa_failure',
+      ipAddress: '1.2.3.4',
+      userAgent: 'TestAgent',
+      metadata: { reason: 'invalid_backup_code' },
     })
   })
 })

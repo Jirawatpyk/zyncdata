@@ -8,6 +8,7 @@ import { generateBackupCodes, hashBackupCode } from '@/lib/auth/backup-codes'
 import { backupCodeSchema } from '@/lib/validations/auth'
 import { getBackupCodeRatelimit } from '@/lib/ratelimit/backup-codes'
 import { createClient } from '@/lib/supabase/server'
+import { recordLoginEvent, getClientInfo } from '@/lib/users/login-events'
 
 export type GenerateBackupCodesState = {
   codes: string[] | null
@@ -109,6 +110,14 @@ export async function verifyBackupCodeAction(
       .single()
 
     if (selectError || !backupCode) {
+      const clientInfo = await getClientInfo()
+      recordLoginEvent({
+        userId: user.id,
+        email: user.email ?? '',
+        eventType: 'mfa_failure',
+        ...clientInfo,
+        metadata: { reason: 'invalid_backup_code' },
+      }).catch(() => { /* silent */ })
       return {
         error: 'Invalid or already used backup code',
         rateLimited: false,
@@ -137,6 +146,15 @@ export async function verifyBackupCodeAction(
       .select('*', { count: 'exact', head: true })
       .eq('user_id', user.id)
       .is('used_at', null)
+
+    const clientInfo = await getClientInfo()
+    recordLoginEvent({
+      userId: user.id,
+      email: user.email ?? '',
+      eventType: 'login_success',
+      ...clientInfo,
+      metadata: { mfa_method: 'backup_code' },
+    }).catch(() => { /* silent */ })
 
     return { error: null, rateLimited: false, success: true, remainingCodes: count ?? 0 }
   } catch (err) {

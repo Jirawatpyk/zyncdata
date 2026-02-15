@@ -6,6 +6,7 @@ import { loginSchema } from '@/lib/validations/auth'
 import { signInWithEmail, getMfaStatus } from '@/lib/auth/queries'
 import { getLoginRatelimit } from '@/lib/ratelimit/login'
 import { headers } from 'next/headers'
+import { recordLoginEvent, getClientInfo } from '@/lib/users/login-events'
 
 export type LoginState = {
   error: string | null
@@ -31,6 +32,8 @@ export async function loginAction(
     return { error: parsed.error.issues[0].message, rateLimited: false }
   }
 
+  const clientInfo = await getClientInfo()
+
   // Attempt sign in + check MFA status
   try {
     await signInWithEmail(parsed.data.email, parsed.data.password)
@@ -51,9 +54,23 @@ export async function loginAction(
     }
     // Banned users get a specific message (AC 6-4.2)
     if (err instanceof Error && err.message.toLowerCase().includes('banned')) {
+      recordLoginEvent({
+        userId: null,
+        email: parsed.data.email,
+        eventType: 'login_failure',
+        ...clientInfo,
+        metadata: { reason: 'account_disabled' },
+      }).catch(() => { /* silent */ })
       return { error: 'Account disabled. Contact your administrator.', rateLimited: false }
     }
     // All other auth/MFA errors → generic message (no credential enumeration)
+    recordLoginEvent({
+      userId: null,
+      email: parsed.data.email,
+      eventType: 'login_failure',
+      ...clientInfo,
+      metadata: { reason: 'invalid_credentials' },
+    }).catch(() => { /* silent */ })
     return { error: 'Invalid email or password', rateLimited: false }
   }
 }

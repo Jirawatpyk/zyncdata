@@ -1,7 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+vi.mock('server-only', () => ({}))
+
+vi.mock('@/lib/users/login-events', () => ({
+  recordLoginEvent: vi.fn().mockResolvedValue(undefined),
+  getClientInfo: vi.fn().mockResolvedValue({ ipAddress: null, userAgent: null }),
+}))
+
 import { logoutAction } from './logout'
 
 const mockSignOut = vi.fn()
+const mockGetUser = vi.fn()
 const mockCreateClient = vi.fn()
 const mockRedirect = vi.fn()
 const mockRevalidatePath = vi.fn()
@@ -20,8 +29,9 @@ vi.mock('next/cache', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mockGetUser.mockResolvedValue({ data: { user: { id: 'user-1', email: 'admin@dxt-ai.com' } } })
   mockCreateClient.mockResolvedValue({
-    auth: { signOut: mockSignOut },
+    auth: { signOut: mockSignOut, getUser: mockGetUser },
   })
   mockSignOut.mockResolvedValue({ error: null })
   mockRedirect.mockImplementation(() => {

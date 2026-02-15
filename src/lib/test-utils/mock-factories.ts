@@ -11,7 +11,7 @@ import type { User } from '@supabase/supabase-js'
 import type { AuthResult } from '@/lib/auth/guard'
 import type { HeroContent, PillarsContent, FooterContent, ThemeContent } from '@/lib/validations/content'
 import type { LandingPageContent } from '@/lib/content/queries'
-import type { CmsUser } from '@/lib/validations/user'
+import type { CmsUser, LoginEvent } from '@/lib/validations/user'
 
 // ── System (camelCase — app shape) ──────────────────────────────────
 
@@ -217,6 +217,33 @@ export function createMockCmsUserList(count: number, overrides?: Partial<CmsUser
     createMockCmsUser({
       id: `user-${String(i + 1).padStart(3, '0')}`,
       email: `user${i + 1}@dxt.com`,
+      ...overrides,
+    }),
+  )
+}
+
+// ── Login Event ─────────────────────────────────────────────────────
+
+const LOGIN_EVENT_DEFAULTS: LoginEvent = {
+  id: 'evt-001',
+  userId: 'user-001',
+  email: 'test@dxt.com',
+  eventType: 'login_success',
+  ipAddress: '127.0.0.1',
+  userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+  metadata: {},
+  createdAt: '2026-02-15T10:00:00Z',
+}
+
+export function createMockLoginEvent(overrides?: Partial<LoginEvent>): LoginEvent {
+  return { ...LOGIN_EVENT_DEFAULTS, ...overrides }
+}
+
+export function createMockLoginEventList(count: number, overrides?: Partial<LoginEvent>): LoginEvent[] {
+  return Array.from({ length: count }, (_, i) =>
+    createMockLoginEvent({
+      id: `evt-${String(i + 1).padStart(3, '0')}`,
+      createdAt: new Date(Date.now() - i * 3600_000).toISOString(),
       ...overrides,
     }),
   )

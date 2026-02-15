@@ -8,6 +8,8 @@ const mockSignInWithEmail = vi.fn()
 const mockGetMfaStatus = vi.fn()
 const mockRedirect = vi.fn()
 const mockHeaders = vi.fn()
+const mockRecordLoginEvent = vi.fn()
+const mockGetClientInfo = vi.fn()
 
 vi.mock('@/lib/ratelimit/login', () => ({
   getLoginRatelimit: () => ({
@@ -33,6 +35,13 @@ vi.mock('next/dist/client/components/redirect-error', () => ({
     err instanceof Error && err.message === 'NEXT_REDIRECT',
 }))
 
+vi.mock('server-only', () => ({}))
+
+vi.mock('@/lib/users/login-events', () => ({
+  recordLoginEvent: (...args: unknown[]) => mockRecordLoginEvent(...args),
+  getClientInfo: (...args: unknown[]) => mockGetClientInfo(...args),
+}))
+
 function buildFormData(email: string, password: string): FormData {
   const fd = new FormData()
   fd.set('email', email)
@@ -46,6 +55,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   mockHeaders.mockResolvedValue(new Headers({ 'x-forwarded-for': '1.2.3.4' }))
   mockLimit.mockResolvedValue({ success: true })
+  mockRecordLoginEvent.mockResolvedValue(undefined)
+  mockGetClientInfo.mockResolvedValue({ ipAddress: '1.2.3.4', userAgent: 'TestAgent' })
 })
 
 describe('loginAction', () => {
@@ -239,6 +250,44 @@ describe('loginAction', () => {
 
       expect(wrongEmail.error).toBe(wrongPass.error)
       expect(wrongEmail.error).toBe('Invalid email or password')
+    })
+  })
+
+  describe('login event recording', () => {
+    it('should record login_failure event on invalid credentials', async () => {
+      mockSignInWithEmail.mockRejectedValue(new Error('Invalid login credentials'))
+
+      await loginAction(initialState, buildFormData('admin@dxt-ai.com', 'wrongpass'))
+
+      expect(mockRecordLoginEvent).toHaveBeenCalledWith({
+        userId: null,
+        email: 'admin@dxt-ai.com',
+        eventType: 'login_failure',
+        ipAddress: '1.2.3.4',
+        userAgent: 'TestAgent',
+        metadata: { reason: 'invalid_credentials' },
+      })
+    })
+
+    it('should record login_failure event for banned user', async () => {
+      mockSignInWithEmail.mockRejectedValue(new Error('User is banned'))
+
+      await loginAction(initialState, buildFormData('disabled@dxt-ai.com', 'password'))
+
+      expect(mockRecordLoginEvent).toHaveBeenCalledWith({
+        userId: null,
+        email: 'disabled@dxt-ai.com',
+        eventType: 'login_failure',
+        ipAddress: '1.2.3.4',
+        userAgent: 'TestAgent',
+        metadata: { reason: 'account_disabled' },
+      })
+    })
+
+    it('should not record event on validation error (before auth attempt)', async () => {
+      await loginAction(initialState, buildFormData('not-email', 'pass'))
+
+      expect(mockRecordLoginEvent).not.toHaveBeenCalled()
     })
   })
 })

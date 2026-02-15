@@ -78,11 +78,21 @@ export default function MfaVerifyForm() {
         await verifyMfaEnrollment(factorId, formData.get('code') as string)
         verifyInProgress.current = false
         setVerifying(false)
+        fetch('/api/auth/login-event', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ eventType: 'login_success', metadata: { mfa_method: 'totp' } }),
+        }).catch(() => { /* silent — don't block navigation */ })
         router.push('/admin')
         return result
       } catch {
         verifyInProgress.current = false
         setVerifying(false)
+        fetch('/api/auth/login-event', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ eventType: 'mfa_failure' }),
+        }).catch(() => { /* silent */ })
         setClientError('Invalid or expired code')
         return { error: null, rateLimited: false }
       }

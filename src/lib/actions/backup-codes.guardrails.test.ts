@@ -1,5 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+vi.mock('server-only', () => ({}))
+
+vi.mock('@/lib/users/login-events', () => ({
+  recordLoginEvent: vi.fn().mockResolvedValue(undefined),
+  getClientInfo: vi.fn().mockResolvedValue({ ipAddress: null, userAgent: null }),
+}))
+
 const mockLimit = vi.fn()
 const mockGetCurrentUser = vi.fn()
 const mockRedirect = vi.fn()

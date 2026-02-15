@@ -53,6 +53,23 @@ export const updatePasswordSchema = z.object({
 
 export type UpdatePasswordInput = z.infer<typeof updatePasswordSchema>
 
+/** Login event types */
+export const loginEventTypeSchema = z.enum(['login_success', 'login_failure', 'mfa_failure', 'logout'])
+export type LoginEventType = z.infer<typeof loginEventTypeSchema>
+
+/** Login event as displayed in admin UI (camelCase) */
+export const loginEventSchema = z.object({
+  id: z.string(),
+  userId: z.string().nullable(),
+  email: z.string(),
+  eventType: loginEventTypeSchema,
+  ipAddress: z.string().nullable(),
+  userAgent: z.string().nullable(),
+  metadata: z.record(z.string(), z.any()),
+  createdAt: z.string(),
+})
+export type LoginEvent = z.infer<typeof loginEventSchema>
+
 /** CMS user as displayed in the admin UI (camelCase) */
 export interface CmsUser {
   id: string

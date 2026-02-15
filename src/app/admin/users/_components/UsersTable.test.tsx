@@ -170,7 +170,7 @@ describe('UsersTable', () => {
     })
   })
 
-  it('should NOT render actions button for current user row', async () => {
+  it('should show only Login History for current user in dropdown', async () => {
     const users = [
       createMockCmsUser({ id: 'current-user-id', email: 'me@dxt.com', role: 'super_admin' }),
       createMockCmsUser({ id: 'user-other', email: 'other@dxt.com', role: 'admin' }),
@@ -186,10 +186,17 @@ describe('UsersTable', () => {
       expect(screen.getByTestId('users-table')).toBeInTheDocument()
     })
 
-    // Current user's row should NOT have actions
-    expect(screen.queryByTestId('user-actions-current-user-id')).not.toBeInTheDocument()
-    // Other user's row SHOULD have actions
-    expect(screen.getByTestId('user-actions-user-other')).toBeInTheDocument()
+    // Current user has actions button (for Login History)
+    expect(screen.getByTestId('user-actions-current-user-id')).toBeInTheDocument()
+
+    fireEvent.pointerDown(screen.getByTestId('user-actions-current-user-id'), { button: 0, pointerId: 1, pointerType: 'mouse' })
+
+    await waitFor(() => {
+      expect(screen.getByTestId('login-history-current-user-id')).toBeInTheDocument()
+    })
+    // Should NOT show management actions for self
+    expect(screen.queryByTestId('change-role-current-user-id')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('disable-current-user-id')).not.toBeInTheDocument()
   })
 
   it('should open dropdown menu with Change Role option', async () => {
@@ -396,6 +403,141 @@ describe('UsersTable', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('restore-user-del')).toBeInTheDocument()
+    })
+  })
+
+  it('should sort users by email ascending by default', async () => {
+    const users = [
+      createMockCmsUser({ id: 'u1', email: 'charlie@dxt.com' }),
+      createMockCmsUser({ id: 'u2', email: 'alice@dxt.com' }),
+      createMockCmsUser({ id: 'u3', email: 'bob@dxt.com' }),
+    ]
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ data: users, error: null }),
+    })
+
+    render(<UsersTable currentAuthUserId="current-user-id" />, { wrapper: createQueryWrapper() })
+
+    await waitFor(() => {
+      expect(screen.getByTestId('users-table')).toBeInTheDocument()
+    })
+
+    const rows = screen.getAllByTestId(/^user-row-/)
+    expect(rows[0]).toHaveAttribute('data-testid', 'user-row-u2') // alice
+    expect(rows[1]).toHaveAttribute('data-testid', 'user-row-u3') // bob
+    expect(rows[2]).toHaveAttribute('data-testid', 'user-row-u1') // charlie
+  })
+
+  it('should toggle email sort to descending on second click', async () => {
+    const users = [
+      createMockCmsUser({ id: 'u1', email: 'charlie@dxt.com' }),
+      createMockCmsUser({ id: 'u2', email: 'alice@dxt.com' }),
+      createMockCmsUser({ id: 'u3', email: 'bob@dxt.com' }),
+    ]
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ data: users, error: null }),
+    })
+
+    render(<UsersTable currentAuthUserId="current-user-id" />, { wrapper: createQueryWrapper() })
+
+    await waitFor(() => {
+      expect(screen.getByTestId('users-table')).toBeInTheDocument()
+    })
+
+    // Click email header to toggle to desc
+    fireEvent.click(screen.getByTestId('sort-email'))
+
+    const rows = screen.getAllByTestId(/^user-row-/)
+    expect(rows[0]).toHaveAttribute('data-testid', 'user-row-u1') // charlie
+    expect(rows[1]).toHaveAttribute('data-testid', 'user-row-u3') // bob
+    expect(rows[2]).toHaveAttribute('data-testid', 'user-row-u2') // alice
+  })
+
+  it('should sort users by last login when header clicked', async () => {
+    const users = [
+      createMockCmsUser({ id: 'u1', email: 'a@dxt.com', lastSignInAt: '2026-02-10T00:00:00Z' }),
+      createMockCmsUser({ id: 'u2', email: 'b@dxt.com', lastSignInAt: '2026-02-15T00:00:00Z' }),
+      createMockCmsUser({ id: 'u3', email: 'c@dxt.com', lastSignInAt: null }),
+    ]
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ data: users, error: null }),
+    })
+
+    render(<UsersTable currentAuthUserId="current-user-id" />, { wrapper: createQueryWrapper() })
+
+    await waitFor(() => {
+      expect(screen.getByTestId('users-table')).toBeInTheDocument()
+    })
+
+    // Click last login header → asc (null=0 first, then oldest, then newest)
+    fireEvent.click(screen.getByTestId('sort-last-login'))
+
+    const rows = screen.getAllByTestId(/^user-row-/)
+    expect(rows[0]).toHaveAttribute('data-testid', 'user-row-u3') // null (0)
+    expect(rows[1]).toHaveAttribute('data-testid', 'user-row-u1') // Feb 10
+    expect(rows[2]).toHaveAttribute('data-testid', 'user-row-u2') // Feb 15
+  })
+
+  it('should sort last login descending on second click', async () => {
+    const users = [
+      createMockCmsUser({ id: 'u1', email: 'a@dxt.com', lastSignInAt: '2026-02-10T00:00:00Z' }),
+      createMockCmsUser({ id: 'u2', email: 'b@dxt.com', lastSignInAt: '2026-02-15T00:00:00Z' }),
+      createMockCmsUser({ id: 'u3', email: 'c@dxt.com', lastSignInAt: null }),
+    ]
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ data: users, error: null }),
+    })
+
+    render(<UsersTable currentAuthUserId="current-user-id" />, { wrapper: createQueryWrapper() })
+
+    await waitFor(() => {
+      expect(screen.getByTestId('users-table')).toBeInTheDocument()
+    })
+
+    // Click last login header twice → first asc, then desc
+    fireEvent.click(screen.getByTestId('sort-last-login'))
+    fireEvent.click(screen.getByTestId('sort-last-login'))
+
+    const rows = screen.getAllByTestId(/^user-row-/)
+    expect(rows[0]).toHaveAttribute('data-testid', 'user-row-u2') // Feb 15
+    expect(rows[1]).toHaveAttribute('data-testid', 'user-row-u1') // Feb 10
+    expect(rows[2]).toHaveAttribute('data-testid', 'user-row-u3') // null (0)
+  })
+
+  it('should open LoginHistoryDialog when Login History clicked', async () => {
+    const users = [
+      createMockCmsUser({ id: 'user-other', email: 'other@dxt.com', role: 'admin' }),
+    ]
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({ data: users, error: null }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({ data: [], error: null }),
+      })
+
+    render(<UsersTable currentAuthUserId="current-user-id" />, { wrapper: createQueryWrapper() })
+
+    await waitFor(() => {
+      expect(screen.getByTestId('user-actions-user-other')).toBeInTheDocument()
+    })
+
+    fireEvent.pointerDown(screen.getByTestId('user-actions-user-other'), { button: 0, pointerId: 1, pointerType: 'mouse' })
+
+    await waitFor(() => {
+      expect(screen.getByTestId('login-history-user-other')).toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getByTestId('login-history-user-other'))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('login-history-dialog')).toBeInTheDocument()
     })
   })
 })
