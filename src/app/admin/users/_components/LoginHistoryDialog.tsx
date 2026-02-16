@@ -19,9 +19,32 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { format } from 'date-fns'
-import type { CmsUser } from '@/lib/validations/user'
-import type { LoginEventType } from '@/lib/validations/user'
+import type { CmsUser, LoginEventType } from '@/lib/validations/user'
 import { loginHistoryQueryOptions } from '@/lib/admin/queries/login-history'
+
+function getRoleLabel(role: string): string {
+  switch (role) {
+    case 'super_admin': return 'Super Admin'
+    case 'admin': return 'Admin'
+    case 'user': return 'User'
+    default: return role
+  }
+}
+
+function getRoleBadgeVariant(role: string) {
+  switch (role) {
+    case 'super_admin': return 'default' as const
+    case 'admin': return 'secondary' as const
+    default: return 'outline' as const
+  }
+}
+
+function getStatusLabel(user: CmsUser): { label: string; variant: 'default' | 'secondary' | 'destructive' | 'outline' } {
+  if (!user.isActive && user.deletedAt) return { label: 'Deleted', variant: 'destructive' }
+  if (!user.isActive) return { label: 'Disabled', variant: 'secondary' }
+  if (!user.isConfirmed) return { label: 'Invited', variant: 'outline' }
+  return { label: 'Active', variant: 'default' }
+}
 
 function getEventBadge(eventType: LoginEventType): { label: string; variant: 'default' | 'destructive' | 'secondary' } {
   switch (eventType) {
@@ -53,7 +76,17 @@ export default function LoginHistoryDialog({ user, open, onOpenChange }: LoginHi
       <DialogContent className="max-w-lg" data-testid="login-history-dialog">
         <DialogHeader>
           <DialogTitle>Login History</DialogTitle>
-          <DialogDescription>{user?.email}</DialogDescription>
+          <DialogDescription asChild>
+            <div className="flex items-center gap-2">
+              <span>{user?.email}</span>
+              {user && (
+                <>
+                  <Badge variant={getRoleBadgeVariant(user.role)}>{getRoleLabel(user.role)}</Badge>
+                  <Badge variant={getStatusLabel(user).variant}>{getStatusLabel(user).label}</Badge>
+                </>
+              )}
+            </div>
+          </DialogDescription>
         </DialogHeader>
 
         {isLoading ? (
@@ -82,7 +115,7 @@ export default function LoginHistoryDialog({ user, open, onOpenChange }: LoginHi
               </TableHeader>
               <TableBody>
                 {events.map((event) => {
-                  const badge = getEventBadge(event.eventType as LoginEventType)
+                  const badge = getEventBadge(event.eventType)
                   return (
                     <TableRow key={event.id} data-testid={`login-event-${event.id}`}>
                       <TableCell className="text-sm">

@@ -6,7 +6,7 @@ import { z } from 'zod'
 
 const requestBodySchema = z.object({
   eventType: z.enum(['login_success', 'mfa_failure']),
-  metadata: z.record(z.string(), z.any()).optional(),
+  metadata: z.record(z.string(), z.string()).optional(),
 })
 
 export async function POST(request: Request) {

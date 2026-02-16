@@ -92,7 +92,7 @@ describe('LoginHistoryDialog', () => {
     expect(screen.getByText('MFA Failed')).toBeInTheDocument()
   })
 
-  it('should show user email in dialog description', () => {
+  it('should show user email, role badge, and status badge in dialog header', () => {
     mockFetch.mockImplementation(() => new Promise(() => {}))
 
     render(
@@ -101,5 +101,7 @@ describe('LoginHistoryDialog', () => {
     )
 
     expect(screen.getByText('admin@dxt.com')).toBeInTheDocument()
+    expect(screen.getByText('Admin')).toBeInTheDocument()
+    expect(screen.getByText('Active')).toBeInTheDocument()
   })
 })
