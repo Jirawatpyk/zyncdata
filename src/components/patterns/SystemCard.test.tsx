@@ -12,6 +12,7 @@ describe('SystemCard', () => {
     description: 'Task management system',
     status: null,
     lastCheckedAt: null,
+    isAuthenticated: true,
   }
 
   it('should render system name and description', () => {
@@ -102,6 +103,64 @@ describe('SystemCard', () => {
     expect(rendered).toContain('"status":null')
   })
 
+  // Logged-out: card is display-only (visible but not clickable)
+
+  describe('logged-out (view-only)', () => {
+    const loggedOutProps = { ...defaultProps, isAuthenticated: false }
+
+    it('should render a non-clickable div instead of an anchor', () => {
+      const jsx = SystemCard(loggedOutProps) as JSX.Element
+      expect(jsx.type).toBe('div')
+    })
+
+    it('should NOT expose href/target/rel when logged out', () => {
+      const jsx = SystemCard(loggedOutProps) as JSX.Element
+      const props = jsx.props as Record<string, unknown>
+
+      expect(props.href).toBeUndefined()
+      expect(props.target).toBeUndefined()
+      expect(props.rel).toBeUndefined()
+    })
+
+    it('should NOT render the real system URL into the markup', () => {
+      const jsx = SystemCard(loggedOutProps)
+      const rendered = JSON.stringify(jsx)
+
+      expect(rendered).not.toContain('https://tinedy.dxt-ai.com')
+    })
+
+    it('should remain non-clickable for coming_soon systems too', () => {
+      const jsx = SystemCard({ ...loggedOutProps, status: 'coming_soon' }) as JSX.Element
+      const props = jsx.props as Record<string, unknown>
+
+      expect(jsx.type).toBe('div')
+      expect(props.href).toBeUndefined()
+    })
+
+    it('should include an accessible "login required" hint', () => {
+      const { container } = render(SystemCard(loggedOutProps))
+      expect(container.textContent).toContain('Login required to access TINEDY')
+    })
+
+    it('should still display the system name', () => {
+      const { container } = render(SystemCard(loggedOutProps))
+      expect(container.textContent).toContain('TINEDY')
+    })
+
+    it('should not include clickable hover-lift classes', () => {
+      const jsx = SystemCard(loggedOutProps) as JSX.Element
+      const props = jsx.props as Record<string, string>
+
+      expect(props.className).not.toContain('motion-safe:hover:-translate-y')
+    })
+
+    it('should have no accessibility violations when logged out', async () => {
+      const { container } = render(SystemCard(loggedOutProps))
+      const results = await axe(container)
+      expect(results).toHaveNoViolations()
+    })
+  })
+
   // Story 3.8: Status indicator rendering tests (use render() + fake timers)
 
   describe('status indicators', () => {
@@ -185,6 +244,7 @@ describe('SystemCard', () => {
         description: 'Test',
         status: null,
         lastCheckedAt: null,
+        isAuthenticated: true,
       }),
     )
     const results = await axe(container)
@@ -200,6 +260,7 @@ describe('SystemCard', () => {
         description: 'AI vocabulary system',
         status: 'coming_soon',
         lastCheckedAt: null,
+        isAuthenticated: true,
       }),
     )
     const results = await axe(container)
@@ -215,6 +276,7 @@ describe('SystemCard', () => {
         description: 'Task management system',
         status: 'online',
         lastCheckedAt: '2026-02-07T11:55:00.000Z',
+        isAuthenticated: true,
       }),
     )
     const results = await axe(container)
@@ -230,6 +292,7 @@ describe('SystemCard', () => {
         description: 'Task management system',
         status: 'offline',
         lastCheckedAt: '2026-02-07T10:00:00.000Z',
+        isAuthenticated: true,
       }),
     )
     const results = await axe(container)

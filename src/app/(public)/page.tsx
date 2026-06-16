@@ -2,6 +2,7 @@ import { Suspense } from 'react'
 import type { Metadata } from 'next'
 import { getEnabledSystemsByCategory } from '@/lib/systems/queries'
 import { getLandingPageContent } from '@/lib/content/queries'
+import { getCurrentUser } from '@/lib/auth/queries'
 import { SYSTEM_CATEGORIES, CATEGORY_LABELS } from '@/lib/validations/system'
 import Footer from '@/components/layouts/Footer'
 import Hero from '@/app/_components/Hero'
@@ -30,7 +31,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 async function SystemsByCategory() {
-  const grouped = await getEnabledSystemsByCategory()
+  const [grouped, user] = await Promise.all([
+    getEnabledSystemsByCategory(),
+    getCurrentUser(),
+  ])
+  const isAuthenticated = !!user
 
   // Build visible tabs in order: defined categories + 'other' if exists
   const tabOrder = [...SYSTEM_CATEGORIES, 'other'] as const
@@ -64,6 +69,7 @@ async function SystemsByCategory() {
               description={system.description}
               status={system.status}
               lastCheckedAt={system.lastCheckedAt}
+              isAuthenticated={isAuthenticated}
             />
           </FadeInOnScroll>
         ))}
