@@ -60,6 +60,41 @@ describe('sanitizeHtml', () => {
     expect(result).not.toContain('javascript:')
   })
 
+  it('removes decimal HTML-entity-encoded javascript: URLs', () => {
+    const input = '<a href="&#106;avascript:alert(1)">Click</a>'
+    const result = sanitizeHtml(input)
+
+    expect(result).not.toContain('href')
+    expect(result).not.toContain('avascript')
+    expect(result).not.toContain('&#106;')
+    expect(result).toContain('Click')
+  })
+
+  it('removes hex HTML-entity-encoded javascript: URLs', () => {
+    const input = '<a href="&#x6a;avascript:alert(1)">Click</a>'
+    const result = sanitizeHtml(input)
+
+    expect(result).not.toContain('href')
+    expect(result).not.toContain('avascript')
+    expect(result).not.toContain('&#x6a;')
+  })
+
+  it('removes javascript: URLs with control chars/whitespace in the scheme', () => {
+    const input = '<a href="java\tscript:alert(1)">Click</a>'
+    const result = sanitizeHtml(input)
+
+    expect(result).not.toContain('href')
+    expect(result).not.toContain('script:')
+  })
+
+  it('removes uppercase JAVASCRIPT: URLs', () => {
+    const input = '<a href="JAVASCRIPT:alert(1)">Click</a>'
+    const result = sanitizeHtml(input)
+
+    expect(result).not.toContain('href')
+    expect(result.toLowerCase()).not.toContain('javascript:')
+  })
+
   it('removes data: URLs from href', () => {
     const input = '<a href="data:text/html,<script>alert(1)</script>">Click</a>'
     const result = sanitizeHtml(input)
