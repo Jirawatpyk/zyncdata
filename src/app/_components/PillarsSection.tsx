@@ -51,9 +51,15 @@ export default function PillarsSection({ heading, items }: PillarsSectionProps) 
             <h2 className="text-3xl font-bold text-gray-800 md:text-4xl">{heading}</h2>
           </div>
         </FadeInOnScroll>
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
+        {/* flex-wrap + justify-center keeps cards centered for any item count (2/3/4),
+            while each card keeps the same width as the previous 4-column grid */}
+        <div className="flex flex-wrap justify-center gap-6">
           {items.map((item, index) => (
-            <FadeInOnScroll key={item.title} delay={index * 100}>
+            <FadeInOnScroll
+              key={item.title}
+              delay={index * 100}
+              className="w-full sm:w-[calc(50%-0.75rem)] xl:w-[calc(25%-1.125rem)]"
+            >
               <PillarCard {...item} />
             </FadeInOnScroll>
           ))}

@@ -100,13 +100,17 @@ describe('PillarsSection', () => {
     expect(jsx.type).toBe('section')
   })
 
-  it('should have responsive grid classes', () => {
-    const jsx = deepRender(PillarsSection({ heading: 'Our Pillars', items: mockItems }))
-    const rendered = safeStringify(jsx)
+  it('should center cards with a responsive flex-wrap layout', () => {
+    // Use raw JSX (not deepRender) so the width className on the
+    // FadeInOnScroll wrapper — a hooks-based component — is preserved.
+    const rendered = safeStringify(PillarsSection({ heading: 'Our Pillars', items: mockItems }))
 
-    expect(rendered).toContain('grid-cols-1')
-    expect(rendered).toContain('sm:grid-cols-2')
-    expect(rendered).toContain('xl:grid-cols-4')
+    // Centered flex container so any item count (2/3/4) stays centered
+    expect(rendered).toContain('flex flex-wrap justify-center')
+    // Each card keeps the same responsive width as the previous 4-column grid
+    expect(rendered).toContain('w-full')
+    expect(rendered).toContain('sm:w-[calc(50%-0.75rem)]')
+    expect(rendered).toContain('xl:w-[calc(25%-1.125rem)]')
   })
 
   it('should have min-h-11 touch target on links', () => {
