@@ -7,6 +7,7 @@ import { getCurrentUser } from '@/lib/auth/queries'
 import { generateBackupCodes, hashBackupCode } from '@/lib/auth/backup-codes'
 import { backupCodeSchema } from '@/lib/validations/auth'
 import { getBackupCodeRatelimit } from '@/lib/ratelimit/backup-codes'
+import { safeLimit } from '@/lib/ratelimit/safe-limit'
 import { createClient } from '@/lib/supabase/server'
 import { recordLoginEvent, getClientInfo } from '@/lib/users/login-events'
 
@@ -75,7 +76,7 @@ export async function verifyBackupCodeAction(
     }
 
     // Rate limit by user ID
-    const { success: rateLimitOk } = await getBackupCodeRatelimit().limit(user.id)
+    const { success: rateLimitOk } = await safeLimit(getBackupCodeRatelimit, user.id)
     if (!rateLimitOk) {
       return {
         error: 'Too many attempts. Please try again later.',

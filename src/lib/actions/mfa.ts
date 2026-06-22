@@ -5,6 +5,7 @@ import { isRedirectError } from 'next/dist/client/components/redirect-error'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { mfaVerifySchema } from '@/lib/validations/auth'
 import { getMfaRatelimit } from '@/lib/ratelimit/mfa'
+import { safeLimit } from '@/lib/ratelimit/safe-limit'
 import { getCurrentUser } from '@/lib/auth/queries'
 
 export type MfaEnrollState = {
@@ -56,7 +57,7 @@ export async function verifyMfaEnrollmentAction(
     }
 
     // Rate limit by user ID (not IP — per architecture spec)
-    const { success } = await getMfaRatelimit().limit(user.id)
+    const { success } = await safeLimit(getMfaRatelimit, user.id)
     if (!success) {
       return { error: 'Too many attempts. Please try again later.', rateLimited: true }
     }

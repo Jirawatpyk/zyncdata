@@ -5,6 +5,7 @@ import { isRedirectError } from 'next/dist/client/components/redirect-error'
 import { loginSchema } from '@/lib/validations/auth'
 import { signInWithEmail, getMfaStatus } from '@/lib/auth/queries'
 import { getLoginRatelimit } from '@/lib/ratelimit/login'
+import { safeLimit } from '@/lib/ratelimit/safe-limit'
 import { headers } from 'next/headers'
 import { recordLoginEvent, getClientInfo } from '@/lib/users/login-events'
 
@@ -20,7 +21,7 @@ export async function loginAction(
   // Rate limit check
   const headerStore = await headers()
   const ip = headerStore.get('x-forwarded-for')?.split(',')[0]?.trim() ?? '127.0.0.1'
-  const { success } = await getLoginRatelimit().limit(ip)
+  const { success } = await safeLimit(getLoginRatelimit, ip)
   if (!success) {
     return { error: 'Too many login attempts. Please try again later.', rateLimited: true }
   }
