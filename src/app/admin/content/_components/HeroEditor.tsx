@@ -21,9 +21,40 @@ import {
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Loader2 } from 'lucide-react'
-import { heroContentSchema, type HeroContent } from '@/lib/validations/content'
+import { heroContentSchema, HERO_COPY_DEFAULTS as D, type HeroContent } from '@/lib/validations/content'
 import { useUpdateSection } from '@/lib/admin/mutations/content'
 import { DynamicTipTapEditor } from '@/components/patterns/DynamicTipTapEditor'
+import CopyFieldset, { type CopyFieldDef } from './CopyFieldset'
+
+type Field = CopyFieldDef<HeroContent>
+
+const HEADLINE_FIELDS: Field[] = [
+  {
+    name: 'statement',
+    label: 'Headline (H1)',
+    hint: 'The main sentence at the top of the landing page.',
+    multiline: true,
+  },
+]
+
+const LEGEND_FIELDS: Field[] = [
+  { name: 'legend.total', label: 'System total', template: D.legend.total },
+  { name: 'legend.lastCheck', label: 'Last check', template: D.legend.lastCheck },
+  { name: 'legend.liveNone', label: 'Message when no system is live' },
+]
+
+const ARC_FIELDS: Field[] = [
+  { name: 'arc.label', label: 'Arc label', multiline: true },
+  { name: 'arc.focusText', label: 'Focused system', template: D.arc.focusText, multiline: true },
+]
+
+const MINE_FIELDS: Field[] = [
+  { name: 'mine.heading', label: 'Heading' },
+  { name: 'mine.all', label: 'Link to all systems' },
+  { name: 'mine.empty', label: 'Message when no systems are linked' },
+  { name: 'mine.contactLead', label: 'Contact lead-in' },
+  { name: 'mine.contactLink', label: 'Contact link text' },
+]
 
 interface HeroEditorProps {
   open: boolean
@@ -36,20 +67,12 @@ export default function HeroEditor({ open, onOpenChange, content }: HeroEditorPr
 
   const form = useForm<HeroContent>({
     resolver: zodResolver(heroContentSchema) as Resolver<HeroContent>,
-    defaultValues: {
-      title: content.title,
-      subtitle: content.subtitle,
-      description: content.description,
-    },
+    defaultValues: structuredClone(content),
   })
 
   useEffect(() => {
     if (open) {
-      form.reset({
-        title: content.title,
-        subtitle: content.subtitle,
-        description: content.description,
-      })
+      form.reset(structuredClone(content))
     }
   }, [open, content, form])
 
@@ -67,7 +90,7 @@ export default function HeroEditor({ open, onOpenChange, content }: HeroEditorPr
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[525px]" data-testid="hero-editor-dialog">
+      <DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-[600px]" data-testid="hero-editor-dialog">
         <DialogHeader>
           <DialogTitle>Edit Hero Section</DialogTitle>
           <DialogDescription>
@@ -80,6 +103,8 @@ export default function HeroEditor({ open, onOpenChange, content }: HeroEditorPr
             className="space-y-4"
             data-testid="hero-editor-form"
           >
+            <CopyFieldset legend="Headline" fields={HEADLINE_FIELDS} testIdPrefix="hero" />
+
             <FormField
               control={form.control}
               name="title"
@@ -133,6 +158,27 @@ export default function HeroEditor({ open, onOpenChange, content }: HeroEditorPr
                   <FormMessage />
                 </FormItem>
               )}
+            />
+
+            <CopyFieldset
+              legend="Status line"
+              description="The line under the headline that sums up the systems."
+              fields={LEGEND_FIELDS}
+              testIdPrefix="hero"
+              collapsible
+            />
+            <CopyFieldset
+              legend="Signed-in panel"
+              description="Shown instead of the contact form to people who are signed in."
+              fields={MINE_FIELDS}
+              testIdPrefix="hero"
+              collapsible
+            />
+            <CopyFieldset
+              legend="System arc (screen readers)"
+              fields={ARC_FIELDS}
+              testIdPrefix="hero"
+              collapsible
             />
 
             <div className="flex justify-end gap-2 pt-4">

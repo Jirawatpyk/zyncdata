@@ -3,7 +3,6 @@
 import { useEffect } from 'react'
 import { useForm, useFieldArray, type SubmitHandler, type Resolver } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
 import {
   Dialog,
   DialogContent,
@@ -14,6 +13,7 @@ import {
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -22,20 +22,42 @@ import {
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Loader2, Plus, Trash2 } from 'lucide-react'
-import type { FooterContent } from '@/lib/validations/content'
+import {
+  footerInputSchema,
+  type FooterContent,
+  type FooterInput,
+} from '@/lib/validations/content'
 import { useUpdateSection } from '@/lib/admin/mutations/content'
+import CopyFieldset, { type CopyFieldDef } from './CopyFieldset'
 
-// Form schema: uses camelCase contactEmail (matches the transformed FooterContent type)
-const footerFormSchema = z.object({
-  copyright: z.string().min(1, 'Copyright is required'),
-  contactEmail: z.string().email('Invalid email').optional().or(z.literal('')),
-  links: z.array(z.object({
-    label: z.string().min(1, 'Label is required'),
-    url: z.string().min(1, 'URL is required'),
-  })),
-})
+type Field = CopyFieldDef<FooterInput>
 
-type FooterFormValues = z.infer<typeof footerFormSchema>
+const BRAND_FIELDS: Field[] = [
+  { name: 'descriptor', label: 'Text beside the DxT wordmark', hint: 'Shown in the header and the footer.' },
+]
+
+const NAV_FIELDS: Field[] = [
+  { name: 'nav.systems', label: 'Systems link' },
+  { name: 'nav.contact', label: 'Contact link' },
+  { name: 'nav.signIn', label: 'Sign in link', hint: 'Keep it short (about 14 characters) so the header fits on phones.' },
+  { name: 'nav.mySystems', label: 'Your systems link (signed in)', hint: 'Keep it short (about 14 characters).' },
+]
+
+const HELP_FIELDS: Field[] = [
+  { name: 'signInHelp', label: 'Sign-in help', hint: 'Followed by the contact email.' },
+  { name: 'signInHelpNoEmail', label: 'Sign-in help (no contact email set)' },
+  { name: 'signInHelpLink', label: 'Link to the contact form (no contact email set)' },
+  {
+    name: 'privacyLinkText',
+    label: 'Privacy link text',
+    hint: 'Shown only when the privacy policy URL is set in the Contact section.',
+  },
+]
+
+/** Form values: the app shape with contactEmail as '' when not set */
+function toFormValues(content: FooterContent): FooterInput {
+  return { ...structuredClone(content), contactEmail: content.contactEmail ?? '' }
+}
 
 interface FooterEditorProps {
   open: boolean
@@ -46,13 +68,9 @@ interface FooterEditorProps {
 export default function FooterEditor({ open, onOpenChange, content }: FooterEditorProps) {
   const updateSection = useUpdateSection()
 
-  const form = useForm<FooterFormValues>({
-    resolver: zodResolver(footerFormSchema) as Resolver<FooterFormValues>,
-    defaultValues: {
-      copyright: content.copyright,
-      contactEmail: content.contactEmail ?? '',
-      links: content.links,
-    },
+  const form = useForm<FooterInput>({
+    resolver: zodResolver(footerInputSchema) as Resolver<FooterInput>,
+    defaultValues: toFormValues(content),
   })
 
   const { fields, append, remove } = useFieldArray({
@@ -62,23 +80,18 @@ export default function FooterEditor({ open, onOpenChange, content }: FooterEdit
 
   useEffect(() => {
     if (open) {
-      form.reset({
-        copyright: content.copyright,
-        contactEmail: content.contactEmail ?? '',
-        links: content.links,
-      })
+      form.reset(toFormValues(content))
     }
   }, [open, content, form])
 
-  const onSubmit: SubmitHandler<FooterFormValues> = async (data) => {
+  const onSubmit: SubmitHandler<FooterInput> = async (data) => {
     try {
       // Send camelCase to API — API route handles reverse transform to snake_case for DB
       await updateSection.mutateAsync({
         section: 'footer',
         content: {
-          copyright: data.copyright,
+          ...data,
           contactEmail: data.contactEmail || undefined,
-          links: data.links,
         },
       })
       onOpenChange(false)
@@ -89,11 +102,11 @@ export default function FooterEditor({ open, onOpenChange, content }: FooterEdit
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-[525px]" data-testid="footer-editor-dialog">
+      <DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-[600px]" data-testid="footer-editor-dialog">
         <DialogHeader>
           <DialogTitle>Edit Footer Section</DialogTitle>
           <DialogDescription>
-            Update footer content including copyright and contact info.
+            Update the footer, the header navigation labels and the contact email.
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -134,10 +147,17 @@ export default function FooterEditor({ open, onOpenChange, content }: FooterEdit
                       {...field}
                     />
                   </FormControl>
+                  <FormDescription>
+                    Used on the page for &quot;Prefer email?&quot;, error messages and sign-in help. Leave empty to hide those lines.
+                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
             />
+
+            <CopyFieldset legend="Brand" fields={BRAND_FIELDS} testIdPrefix="footer" />
+            <CopyFieldset legend="Navigation labels" fields={NAV_FIELDS} testIdPrefix="footer" collapsible />
+            <CopyFieldset legend="Sign-in help and privacy" fields={HELP_FIELDS} testIdPrefix="footer" collapsible />
 
             <div className="space-y-4">
               <div className="flex items-center justify-between">

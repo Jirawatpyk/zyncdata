@@ -6,22 +6,37 @@ import { contentQueryOptions } from '@/lib/admin/queries/content'
 import SectionCard from './SectionCard'
 import HeroEditor from './HeroEditor'
 import PillarsEditor from './PillarsEditor'
+import SystemsEditor from './SystemsEditor'
+import ContactEditor from './ContactEditor'
 import FooterEditor from './FooterEditor'
 import PreviewButton from '@/app/admin/_components/PreviewButton'
 import PublishButton from '@/app/admin/_components/PublishButton'
 
-type EditingSection = 'hero' | 'pillars' | 'footer' | null
+type EditingSection = 'hero' | 'pillars' | 'systems' | 'contact' | 'footer' | null
 
 export default function ContentManager() {
   const { data: content } = useSuspenseQuery(contentQueryOptions)
   const [editingSection, setEditingSection] = useState<EditingSection>(null)
 
   const heroPreview = content.hero
-    ? `${content.hero.title} — ${content.hero.subtitle}`
+    ? `${content.hero.statement || content.hero.title} — ${content.hero.subtitle}`
     : ''
 
   const pillarsPreview = content.pillars
     ? `${content.pillars.heading}: ${content.pillars.items.map((i) => i.title).join(', ')}`
+    : ''
+
+  const systemsPreview = content.systems
+    ? [content.systems.heading, content.systems.subtitle].filter(Boolean).join(': ')
+    : ''
+
+  // Flags the facts DxT still has to supply, since the page hides lines built on them
+  const contactPreview = content.contact
+    ? [
+        content.contact.heading,
+        `Reply time: ${content.contact.replyTime || 'not set'}`,
+        `Privacy link: ${content.contact.privacyUrl && content.contact.form.privacyLinkText ? 'set' : 'not set'}`,
+      ].join(' | ')
     : ''
 
   const footerPreview = content.footer
@@ -50,6 +65,18 @@ export default function ContentManager() {
           onEdit={() => setEditingSection('pillars')}
         />
         <SectionCard
+          sectionName="systems"
+          title="Systems"
+          preview={systemsPreview}
+          onEdit={() => setEditingSection('systems')}
+        />
+        <SectionCard
+          sectionName="contact"
+          title="Contact"
+          preview={contactPreview}
+          onEdit={() => setEditingSection('contact')}
+        />
+        <SectionCard
           sectionName="footer"
           title="Footer"
           preview={footerPreview}
@@ -66,6 +93,16 @@ export default function ContentManager() {
         open={editingSection === 'pillars'}
         onOpenChange={(open) => !open && setEditingSection(null)}
         content={content.pillars}
+      />
+      <SystemsEditor
+        open={editingSection === 'systems'}
+        onOpenChange={(open) => !open && setEditingSection(null)}
+        content={content.systems}
+      />
+      <ContactEditor
+        open={editingSection === 'contact'}
+        onOpenChange={(open) => !open && setEditingSection(null)}
+        content={content.contact}
       />
       <FooterEditor
         open={editingSection === 'footer'}

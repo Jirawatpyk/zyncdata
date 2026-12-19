@@ -6,6 +6,8 @@ import { createQueryWrapper } from '@/lib/test-utils'
 import { createMockHeroContent } from '@/lib/test-utils/mock-factories'
 
 // Mock TipTap with textarea (per WYSIWYG testing patterns)
+import { HERO_COPY_DEFAULTS } from '@/lib/validations/content'
+
 vi.mock('@/components/patterns/DynamicTipTapEditor', () => ({
   DynamicTipTapEditor: ({ content, onChange, disabled }: { content?: string; onChange?: (html: string) => void; disabled?: boolean }) => (
     <textarea
@@ -25,6 +27,13 @@ vi.mock('@/lib/admin/mutations/content', () => ({
 }))
 
 const Wrapper = createQueryWrapper()
+
+/** Dotted paths of every string leaf in a copy-defaults object */
+function leafPaths(value: object, prefix = ''): string[] {
+  return Object.entries(value).flatMap(([key, inner]) =>
+    typeof inner === 'object' && inner !== null ? leafPaths(inner, `${prefix}${key}.`) : [`${prefix}${key}`],
+  )
+}
 
 function renderEditor(overrides?: Partial<Parameters<typeof HeroEditor>[0]>) {
   const defaultProps = {
@@ -62,6 +71,26 @@ describe('HeroEditor', () => {
     await waitFor(() => {
       expect(screen.getByText('Title is required')).toBeInTheDocument()
     })
+  })
+
+  it('shows an error and does not save when the headline is empty', async () => {
+    const { useUpdateSection } = await import('@/lib/admin/mutations/content')
+    const mockMutateAsync = vi.fn().mockResolvedValue({})
+    vi.mocked(useUpdateSection).mockReturnValue({
+      mutateAsync: mockMutateAsync,
+      isPending: false,
+    } as unknown as ReturnType<typeof useUpdateSection>)
+
+    const user = userEvent.setup()
+    renderEditor()
+
+    await user.clear(screen.getByTestId('hero-statement-input'))
+    await user.click(screen.getByTestId('hero-submit-button'))
+
+    await waitFor(() => {
+      expect(screen.getByText('Headline is required')).toBeInTheDocument()
+    })
+    expect(mockMutateAsync).not.toHaveBeenCalled()
   })
 
   it('renders the WYSIWYG editor for description field', () => {
@@ -106,5 +135,49 @@ describe('HeroEditor', () => {
         content: expect.objectContaining({ title: 'Updated Title' }),
       })
     })
+  })
+
+  it('renders the headline and the new hero copy groups', () => {
+    renderEditor({ content: createMockHeroContent({ statement: 'One portal.' }) })
+
+    expect(screen.getByTestId('hero-statement-input')).toHaveValue('One portal.')
+    expect(screen.getByTestId('hero-legend-total-input')).toHaveValue('{total} {systems}:')
+    expect(screen.getByTestId('hero-legend-liveNone-input')).toHaveValue('Systems are being added to the portal.')
+    expect(screen.getByTestId('hero-arc-focusText-input')).toHaveValue('{desc}. Press Enter to show it in the Systems list.')
+    expect(screen.getByTestId('hero-mine-heading-input')).toHaveValue('Your systems')
+    expect(screen.getByTestId('hero-mine-contactLink-input')).toHaveValue('Contact DxT')
+  })
+
+  it('saves an edited headline and keeps every untouched field', async () => {
+    const { useUpdateSection } = await import('@/lib/admin/mutations/content')
+    const mockMutateAsync = vi.fn().mockResolvedValue({})
+    vi.mocked(useUpdateSection).mockReturnValue({
+      mutateAsync: mockMutateAsync,
+      isPending: false,
+    } as unknown as ReturnType<typeof useUpdateSection>)
+
+    const user = userEvent.setup()
+    const content = createMockHeroContent({ description: '<p>Desc</p>' })
+    renderEditor({ content })
+
+    const statement = screen.getByTestId('hero-statement-input')
+    await user.clear(statement)
+    await user.type(statement, 'New headline')
+    await user.click(screen.getByTestId('hero-submit-button'))
+
+    await waitFor(() => {
+      expect(mockMutateAsync).toHaveBeenCalledWith({
+        section: 'hero',
+        content: { ...content, statement: 'New headline' },
+      })
+    })
+  })
+
+  it('renders an input for every CMS copy field', () => {
+    renderEditor()
+
+    for (const path of leafPaths(HERO_COPY_DEFAULTS)) {
+      expect(screen.getByTestId(`hero-${path.replaceAll('.', '-')}-input`)).toBeInTheDocument()
+    }
   })
 })
