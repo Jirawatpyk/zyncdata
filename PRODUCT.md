@@ -36,6 +36,7 @@ One branded portal that shows DxT's real systems with live health status, manage
 ## Capabilities and Constraints
 
 - **Binding:** all landing copy comes from the CMS: the hero title, subtitle and description, the pillars (any number of items), the systems heading and subtitle, and the footer. Designs must hold up with longer or shorter text and with more or fewer pillars and systems.
+- **Binding:** any new landing copy that a redesign introduces must also become editable in the CMS (added to the content schema and the `/admin/content` editor), never hard-coded. Examples are a secondary call to action, the pillars intro line, pillar link labels, the signed-out note, and empty-state text. Live data such as statuses, counts and check times stays computed, not edited.
 - **Current behaviour (from code, not re-confirmed):** logged-out visitors can see systems but cannot open them, and real system URLs are never rendered into the HTML for them (`src/components/patterns/SystemCard.tsx`).
 - **Current behaviour (from code, not re-confirmed):** admins choose one of three colour schemes (`dxt-default`, `ocean-blue`, `midnight-purple`) and one of three fonts (Nunito, Inter, Open Sans) (`src/lib/validations/content.ts`).
 - **Undecided:** how a prospective client gets in touch. There is no contact form in the code, and the footer contact email is optional in the CMS.
