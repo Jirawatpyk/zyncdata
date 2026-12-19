@@ -2,9 +2,9 @@ import { Suspense } from 'react'
 import type { Metadata } from 'next'
 import { getEnabledSystemsByCategory } from '@/lib/systems/queries'
 import { getLandingPageContent } from '@/lib/content/queries'
+import { buildLandingMetadata } from '@/lib/content/metadata'
 import { getCurrentUser } from '@/lib/auth/queries'
 import { SYSTEM_CATEGORIES, CATEGORY_LABELS } from '@/lib/validations/system'
-import Footer from '@/components/layouts/Footer'
 import Hero from '@/app/_components/Hero'
 import PillarsSection from '@/app/_components/PillarsSection'
 import CategoryTabs from '@/app/_components/CategoryTabs'
@@ -15,19 +15,7 @@ import FadeInOnScroll from '@/components/animations/FadeInOnScroll'
 export const revalidate = 60
 
 export async function generateMetadata(): Promise<Metadata> {
-  const content = await getLandingPageContent()
-  return {
-    title: 'DxT Smart Platform & Solutions',
-    description:
-      'One portal to access and monitor all DxT systems. Complete visibility.',
-    openGraph: {
-      title: 'DxT Smart Platform & Solutions',
-      description:
-        'One portal to access and monitor all DxT systems. Complete visibility.',
-      type: 'website',
-    },
-    icons: content.theme.faviconUrl ? { icon: content.theme.faviconUrl } : undefined,
-  }
+  return buildLandingMetadata(await getLandingPageContent())
 }
 
 async function SystemsByCategory() {
@@ -99,7 +87,7 @@ export default async function Home() {
           heading={content.pillars.heading}
           items={content.pillars.items}
         />
-        <section className="py-16 md:py-20">
+        <section className="bg-white py-16 md:py-20">
           <div className="mx-auto max-w-7xl px-4 md:px-8">
             <FadeInOnScroll>
               <div className="mb-10 text-center">
@@ -117,11 +105,6 @@ export default async function Home() {
           </div>
         </section>
       </main>
-      <Footer
-        copyright={content.footer.copyright}
-        contactEmail={content.footer.contactEmail}
-        links={content.footer.links}
-      />
     </>
   )
 }

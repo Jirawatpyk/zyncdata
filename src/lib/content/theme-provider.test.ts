@@ -29,15 +29,29 @@ describe('getThemeCssVars', () => {
 })
 
 describe('getThemeFontVar', () => {
-  it('returns --font-nunito for nunito', () => {
-    expect(getThemeFontVar(createMockThemeContent({ font: 'nunito' }))).toBe('var(--font-nunito)')
+  it('returns --font-nunito with the Noto Sans Thai fallback for nunito', () => {
+    expect(getThemeFontVar(createMockThemeContent({ font: 'nunito' }))).toBe(
+      'var(--font-nunito), var(--font-noto-thai)',
+    )
   })
 
-  it('returns --font-inter for inter', () => {
-    expect(getThemeFontVar(createMockThemeContent({ font: 'inter' }))).toBe('var(--font-inter)')
+  it('returns --font-inter with the Noto Sans Thai fallback for inter', () => {
+    expect(getThemeFontVar(createMockThemeContent({ font: 'inter' }))).toBe(
+      'var(--font-inter), var(--font-noto-thai)',
+    )
   })
 
-  it('returns --font-open-sans for open-sans', () => {
-    expect(getThemeFontVar(createMockThemeContent({ font: 'open-sans' }))).toBe('var(--font-open-sans)')
+  it('returns --font-open-sans with the Noto Sans Thai fallback for open-sans', () => {
+    expect(getThemeFontVar(createMockThemeContent({ font: 'open-sans' }))).toBe(
+      'var(--font-open-sans), var(--font-noto-thai)',
+    )
+  })
+
+  it('puts the theme font first so Latin text never falls back to Thai glyph metrics', () => {
+    for (const font of ['nunito', 'inter', 'open-sans'] as const) {
+      const stack = getThemeFontVar(createMockThemeContent({ font })).split(', ')
+      expect(stack).toHaveLength(2)
+      expect(stack[1]).toBe('var(--font-noto-thai)')
+    }
   })
 })

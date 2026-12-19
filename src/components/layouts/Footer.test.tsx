@@ -1,84 +1,150 @@
 import { describe, it, expect } from 'vitest'
-import type { JSX } from 'react'
-import Footer from '@/components/layouts/Footer'
+import { render, screen } from '@testing-library/react'
+import Footer, { type FooterProps } from '@/components/layouts/Footer'
+import { FOOTER_COPY_DEFAULTS } from '@/lib/validations/content'
 
-function extractText(node: unknown): string {
-  if (typeof node === 'string') return node
-  if (typeof node === 'number') return String(node)
-  if (!node) return ''
-  if (Array.isArray(node)) return node.map(extractText).join('')
-  if (typeof node === 'object' && node !== null && 'props' in node) {
-    const element = node as JSX.Element
-    return extractText(element.props.children)
-  }
-  return ''
+const baseCopy: FooterProps['copy'] = {
+  descriptor: FOOTER_COPY_DEFAULTS.descriptor,
+  copyright: '2026 DxT Corporation Co., Ltd.',
+  contactEmail: 'help@dxt.example',
+  privacyLinkText: 'Privacy policy',
+  signInHelp: FOOTER_COPY_DEFAULTS.signInHelp,
+  signInHelpNoEmail: FOOTER_COPY_DEFAULTS.signInHelpNoEmail,
+  signInHelpLink: FOOTER_COPY_DEFAULTS.signInHelpLink,
+  links: [],
+}
+
+function renderFooter(props: Partial<Omit<FooterProps, 'copy'>> & { copy?: Partial<FooterProps['copy']> } = {}) {
+  const { copy, ...rest } = props
+  return render(
+    <Footer copy={{ ...baseCopy, ...copy }} privacyUrl="https://dxt.example/privacy" {...rest} />,
+  )
 }
 
 describe('Footer', () => {
-  const defaultProps = {
-    copyright: '2026 DxT Corporation Co., Ltd.',
-    links: [] as { label: string; url: string }[],
-  }
-
-  it('should render copyright text', () => {
-    const jsx = Footer(defaultProps)
-    const text = extractText(jsx)
-
-    expect(text).toContain('2026 DxT Corporation Co., Ltd.')
+  it('renders a contentinfo landmark with the wordmark and descriptor', () => {
+    renderFooter()
+    expect(screen.getByRole('contentinfo')).toHaveClass('ftr')
+    expect(screen.getByRole('img', { name: 'DxT' })).toBeInTheDocument()
+    expect(screen.getByText('Smart Platform & Solutions')).toBeInTheDocument()
   })
 
-  it('should not render contact when contactEmail is omitted', () => {
-    const jsx = Footer(defaultProps)
-    const text = extractText(jsx)
-
-    expect(text).not.toContain('Contact:')
+  it('renders the copyright with ©', () => {
+    renderFooter()
+    expect(screen.getByText('© 2026 DxT Corporation Co., Ltd.')).toBeInTheDocument()
   })
 
-  it('should render contact email when provided', () => {
-    const jsx = Footer({ ...defaultProps, contactEmail: 'test@example.com' })
-    const text = extractText(jsx)
-
-    expect(text).toContain('test@example.com')
+  it('renders the decorative arc hidden from assistive tech', () => {
+    const { container } = renderFooter()
+    expect(container.querySelector('svg.farc')).toHaveAttribute('aria-hidden', 'true')
   })
 
-  it('should render as footer element', () => {
-    const jsx = Footer(defaultProps) as JSX.Element
-
-    expect(jsx.type).toBe('footer')
-  })
-
-  it('should not render nav when links are empty', () => {
-    const jsx = Footer(defaultProps)
-    const text = extractText(jsx)
-
-    expect(text).not.toContain('Footer navigation')
-  })
-
-  it('should render links when provided', () => {
-    const jsx = Footer({
-      ...defaultProps,
-      links: [{ label: 'Privacy', url: '/privacy' }],
+  describe('sign-in help', () => {
+    it('with a contact email: signInHelp + mailto link', () => {
+      renderFooter()
+      expect(screen.getByText(/Trouble signing in\? Email/)).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'help@dxt.example' })).toHaveAttribute(
+        'href',
+        'mailto:help@dxt.example',
+      )
+      expect(screen.queryByRole('link', { name: 'Send us a message' })).not.toBeInTheDocument()
     })
-    const text = extractText(jsx)
 
-    expect(text).toContain('Privacy')
+    it('without a contact email: signInHelpNoEmail + signInHelpLink to #contact', () => {
+      renderFooter({ copy: { contactEmail: undefined } })
+      expect(screen.getByText(/Trouble signing in\?/)).toBeInTheDocument()
+      expect(screen.queryByText(/Trouble signing in\? Email/)).not.toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Send us a message' })).toHaveAttribute('href', '#contact')
+      expect(screen.queryByRole('link', { name: /@/ })).not.toBeInTheDocument()
+    })
+
+    it('treats a blank contact email as unset', () => {
+      renderFooter({ copy: { contactEmail: '  ' } })
+      expect(screen.getByRole('link', { name: 'Send us a message' })).toBeInTheDocument()
+    })
   })
 
-  it('should have focus-visible styles on interactive elements', () => {
-    const jsx = Footer({
-      ...defaultProps,
-      links: [{ label: 'Privacy', url: '/privacy' }],
+  describe('privacy link', () => {
+    it('shows when both contact.privacyUrl and footer.privacyLinkText are set', () => {
+      renderFooter()
+      expect(screen.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute(
+        'href',
+        'https://dxt.example/privacy',
+      )
     })
-    const seen = new WeakSet()
-    const rendered = JSON.stringify(jsx, (_key, value) => {
-      if (typeof value === 'object' && value !== null) {
-        if (seen.has(value)) return undefined
-        seen.add(value)
+
+    it('is hidden while the privacy URL is empty', () => {
+      renderFooter({ privacyUrl: '' })
+      expect(screen.queryByRole('link', { name: 'Privacy policy' })).not.toBeInTheDocument()
+    })
+
+    it('is hidden while the privacy link text is empty', () => {
+      renderFooter({ copy: { privacyLinkText: '' } })
+      expect(screen.queryByRole('link', { name: /privacy/i })).not.toBeInTheDocument()
+    })
+  })
+
+  describe('CMS footer links', () => {
+    it('renders none with the seed (empty list)', () => {
+      renderFooter({ privacyUrl: '' })
+      expect(screen.queryAllByRole('link', { name: /privacy|terms|status/i })).toHaveLength(0)
+    })
+
+    it('renders internal paths in-app and external links in a new tab, before the privacy link', () => {
+      renderFooter({
+        copy: {
+          links: [
+            { label: 'Terms', url: '/terms' },
+            { label: 'Status page', url: 'https://status.dxt.example' },
+          ],
+        },
+      })
+      const terms = screen.getByRole('link', { name: 'Terms' })
+      expect(terms).toHaveAttribute('href', '/terms')
+      expect(terms).not.toHaveAttribute('target')
+      expect(terms).toHaveClass('lnk', 'flnk', 'flnk-dim')
+
+      const status = screen.getByRole('link', { name: 'Status page' })
+      expect(status).toHaveAttribute('href', 'https://status.dxt.example')
+      expect(status).toHaveAttribute('target', '_blank')
+      expect(status).toHaveAttribute('rel', 'noopener noreferrer')
+      expect(status).toHaveClass('lnk', 'flnk', 'flnk-dim')
+
+      // Same order as the admin preview: CMS links first, then the privacy link
+      const privacy = screen.getByRole('link', { name: 'Privacy policy' })
+      expect(terms.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(status.compareDocumentPosition(privacy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it('skips links whose URL is not a same-site path or http(s)', () => {
+      renderFooter({
+        copy: {
+          links: [
+            { label: 'Script', url: 'javascript:alert(1)' },
+            { label: 'Proto relative', url: '//evil.example' },
+            { label: 'Backslash', url: '/\\evil.example' },
+            { label: 'Data', url: 'data:text/html,hi' },
+            { label: 'Relative', url: 'terms' },
+            { label: 'Safe', url: 'http://dxt.example/help' },
+          ],
+        },
+      })
+      for (const name of ['Script', 'Proto relative', 'Backslash', 'Data', 'Relative']) {
+        expect(screen.queryByText(name)).not.toBeInTheDocument()
       }
-      return value
+      expect(screen.getByRole('link', { name: 'Safe' })).toHaveAttribute('href', 'http://dxt.example/help')
+    })
+  })
+
+  describe('admin Dashboard link', () => {
+    it('is absent by default (signed out or non-admin)', () => {
+      renderFooter()
+      expect(screen.queryByRole('link', { name: 'Dashboard' })).not.toBeInTheDocument()
     })
 
-    expect(rendered).toContain('focus-visible:ring-2')
-    expect(rendered).toContain('focus-visible:ring-dxt-primary')
+    it('links to /admin when showAdminLink is set', () => {
+      renderFooter({ showAdminLink: true })
+      expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/admin')
+    })
   })
 })

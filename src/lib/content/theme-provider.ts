@@ -18,15 +18,19 @@ export function getThemeCssVars(theme: ThemeContent): Record<string, string> {
   }
 }
 
+/** Thai fallback: none of the three Latin theme fonts carry Thai glyphs */
+const THAI_FONT_VAR = 'var(--font-noto-thai)'
+
 const FONT_VAR_MAP: Record<FontOption, string> = {
-  'nunito': 'var(--font-nunito)',
-  'inter': 'var(--font-inter)',
-  'open-sans': 'var(--font-open-sans)',
+  'nunito': `var(--font-nunito), ${THAI_FONT_VAR}`,
+  'inter': `var(--font-inter), ${THAI_FONT_VAR}`,
+  'open-sans': `var(--font-open-sans), ${THAI_FONT_VAR}`,
 }
 
 /**
- * Get the CSS variable reference for the selected font.
- * Used to override --font-sans in the public layout.
+ * Get the font stack (CSS variable references) for the selected font, with
+ * Noto Sans Thai as the fallback for Thai text.
+ * Used as the landing root's --dx-font in the public layout.
  */
 export function getThemeFontVar(theme: ThemeContent): string {
   return FONT_VAR_MAP[theme.font]
