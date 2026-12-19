@@ -5,11 +5,11 @@ import { after } from 'next/server'
 import { headers } from 'next/headers'
 import {
   contactMessageSchema,
-  CONTACT_HONEYPOT_FIELD,
   stripControlChars,
   type ContactField,
   type ContactFieldErrorKey,
 } from '@/lib/validations/contact'
+import { CONTACT_HONEYPOT_FIELD } from '@/lib/validations/contact-limits'
 import { getContactRatelimit } from '@/lib/ratelimit/contact'
 import { safeLimit } from '@/lib/ratelimit/safe-limit'
 import { createContactMessage } from '@/lib/contact/mutations'

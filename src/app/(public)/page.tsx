@@ -11,6 +11,7 @@ import CategoryTabs from '@/app/_components/CategoryTabs'
 import SystemCard from '@/components/patterns/SystemCard'
 import GridSkeleton from '@/app/_components/GridSkeleton'
 import FadeInOnScroll from '@/components/animations/FadeInOnScroll'
+import ClosingSection from './_components/ClosingSection'
 
 export const revalidate = 60
 
@@ -104,6 +105,7 @@ export default async function Home() {
             </Suspense>
           </div>
         </section>
+        <ClosingSection contact={content.contact} contactEmail={content.footer.contactEmail} />
       </main>
     </>
   )

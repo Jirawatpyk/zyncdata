@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CONTACT_LIMITS, CONTACT_HONEYPOT_FIELD } from './contact-limits'
 
 /**
  * Landing page contact form.
@@ -14,13 +15,6 @@ export type ContactFieldErrorKey = (typeof CONTACT_FIELD_ERROR_KEYS)[number]
 export const CONTACT_SOURCES = ['hero', 'closing'] as const
 export type ContactSource = (typeof CONTACT_SOURCES)[number]
 
-export const CONTACT_LIMITS = {
-  nameMax: 100,
-  emailMax: 255,
-  messageMin: 10,
-  messageMax: 5000,
-} as const
-
 /**
  * Drop C0 control characters (NUL included) and DEL, keeping tab, LF and CR.
  * Postgres TEXT rejects NUL, so without this a pasted NUL would make the
@@ -29,9 +23,6 @@ export const CONTACT_LIMITS = {
 export function stripControlChars(value: string): string {
   return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
 }
-
-/** The honeypot field: hidden from people, so only bots fill it in */
-export const CONTACT_HONEYPOT_FIELD = 'company'
 
 export const contactMessageSchema = z.object({
   name: z

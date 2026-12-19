@@ -4,11 +4,11 @@ import {
   contactMessageRecordSchema,
   contactMessageIdSchema,
   updateContactMessageStatusSchema,
-  CONTACT_LIMITS,
   CONTACT_STATUSES,
   stripControlChars,
   type ContactMessageInput,
 } from './contact'
+import { CONTACT_LIMITS } from './contact-limits'
 
 const valid: ContactMessageInput = {
   name: 'Somchai',

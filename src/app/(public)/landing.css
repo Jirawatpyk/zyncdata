@@ -316,6 +316,320 @@ body:has(.dx) {
   border-radius: 28px;
 }
 
+/* ── Contact form (ContactForm: hero bar and closing card) ─────────────── */
+
+.dx .fslot-h {
+  margin-top: clamp(16px, 1.6vw, 24px);
+}
+.dx .fslot-c {
+  margin-top: 32px;
+}
+/* Sent: the slot keeps the form's height (inline min-height) and centres the card in it */
+.dx .fslot-sent {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.dx .fcard {
+  background: #ffffff;
+  color: #1b2329;
+  text-align: left;
+}
+.dx .fht {
+  min-width: 0;
+  font-size: clamp(20px, 4.5vw + 4px, 24px);
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.dx .fcol {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dx .flab {
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 700;
+  color: #3b4a52;
+}
+.dx .ferr {
+  margin: 2px 0 0 8px;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: #8a1c1c;
+}
+.dx .fbtn {
+  height: 52px;
+  padding: 0 26px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--btn);
+  color: #ffffff;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.dx .fspin {
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255, 255, 255, 0.4);
+  border-top-color: #ffffff;
+}
+.dx .falert {
+  margin: 14px auto 0;
+  padding: 12px 20px;
+  border-radius: 16px;
+  background: #fdecec;
+  color: #8a1c1c;
+  font-size: 16px;
+  line-height: 1.5;
+  font-weight: 600;
+  text-align: left;
+}
+.dx .falert-c {
+  max-width: 680px;
+  box-sizing: border-box;
+}
+.dx .falert a {
+  color: #8a1c1c;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.dx .fnote {
+  margin: 10px auto 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 20px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #c9d6da;
+}
+.dx .fnote-h {
+  width: fit-content;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border-radius: 22px;
+  background: #1b2329;
+}
+.dx .fnl {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #ffffff;
+  font-weight: 700;
+}
+/* Closing card form */
+.dx .cform {
+  display: grid;
+  gap: 14px;
+  max-width: 680px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: clamp(18px, 2.4vw, 28px);
+  border-radius: 32px;
+}
+.dx .cgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  align-items: start;
+  gap: 14px;
+}
+.dx .cact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+.dx .creq {
+  font-size: 14px;
+  color: #3b4a52;
+}
+.dx .cact > .fbtn {
+  margin-left: auto;
+}
+/* Sent card */
+.dx .sc {
+  background: #ffffff;
+  color: #1b2329;
+  text-align: left;
+}
+.dx .sc-c {
+  max-width: 680px;
+  box-sizing: border-box;
+  margin: 0 auto;
+}
+.dx .ckm {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--a);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dx .stx {
+  flex: 1 1 220px;
+  min-width: 0;
+  font-size: 18px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.dx .stx strong {
+  font-weight: 800;
+}
+.dx .again {
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: #1b2329;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ── Closing section (#contact) and its bowl ───────────────────────────── */
+
+.dx .csec {
+  position: relative;
+  overflow: hidden;
+  background: var(--sage);
+  color: #1b2329;
+  padding: 112px 0 120px;
+}
+.dx .cdots {
+  position: absolute;
+  left: -60px;
+  bottom: -60px;
+  width: 520px;
+  height: 380px;
+  background-image: radial-gradient(#1b2329 1.6px, transparent 2px);
+  background-size: 16px 16px;
+  opacity: 0.25;
+  -webkit-mask-image: radial-gradient(circle at 0 100%, #000 10%, transparent 70%);
+  mask-image: radial-gradient(circle at 0 100%, #000 10%, transparent 70%);
+}
+.dx .cwrap {
+  position: relative;
+  max-width: 1328px;
+  margin: 0 auto;
+  padding: 0 56px;
+  box-sizing: border-box;
+}
+/* --bx/--bb: side and bottom padding from the bowl geometry (ClosingBowl sets them once it has
+   measured; the band defaults below match its no-JS fallback bowls) */
+.dx .cpanel {
+  --bb: 114px;
+  position: relative;
+  overflow: hidden;
+  border-radius: 44px;
+  background: #1b2329;
+  color: #ffffff;
+  text-align: center;
+  padding: clamp(48px, 6vw, 88px) var(--bx, clamp(20px, 4vw, 56px)) var(--bb);
+}
+.dx .cpdots {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 320px;
+  background-image: radial-gradient(var(--p) 2px, transparent 2.4px);
+  background-size: 16px 16px;
+  opacity: 0.35;
+  -webkit-mask-image: radial-gradient(ellipse at 50% 100%, #000 10%, transparent 66%);
+  mask-image: radial-gradient(ellipse at 50% 100%, #000 10%, transparent 66%);
+}
+.dx .bowl {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+}
+.dx .bowl-m,
+.dx .bowl-t {
+  display: none;
+}
+.dx .cbody {
+  position: relative;
+  z-index: 1;
+  max-width: 720px;
+  margin: 0 auto;
+}
+.dx .ch {
+  margin: 0;
+  font-size: clamp(32px, 1vw + 26px, 40px);
+  line-height: 1.1;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.dx .clead {
+  margin: 14px auto 0;
+  max-width: 560px;
+  font-size: 18px;
+  line-height: 1.55;
+  color: #c9d6da;
+  text-wrap: pretty;
+}
+.dx .cmail {
+  margin: 18px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 10px;
+  font-size: 18px;
+  line-height: 1.5;
+  color: #c9d6da;
+}
+.dx .cmail a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #ffffff;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1023px) {
+  .dx .cpanel {
+    --bb: 127px;
+  }
+  .dx .bowl-d {
+    display: none;
+  }
+  .dx .bowl-t {
+    display: block;
+  }
+}
+@media (max-width: 767px) {
+  .dx .cpanel {
+    --bb: 92px;
+  }
+  .dx .bowl-t {
+    display: none;
+  }
+  .dx .bowl-m {
+    display: block;
+  }
+}
+
 /* ── Systems rail (scroll motion) ──────────────────────────────────────── */
 
 .dx .rail,
