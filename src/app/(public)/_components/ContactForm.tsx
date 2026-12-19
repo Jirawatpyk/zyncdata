@@ -154,8 +154,9 @@ export default function ContactForm({ source, idPrefix, variant, copy, className
 
   // Keep the slot's height for the sent card (no layout jump under the success light). Measured
   // once the sending render has committed: inline errors and an earlier error alert are gone by then.
+  // The exact fractional height: offsetHeight rounds, and a rounded-up slot grows the hero.
   useLayoutEffect(() => {
-    if (isPending && rootRef.current) setSlotHeight(rootRef.current.offsetHeight)
+    if (isPending && rootRef.current) setSlotHeight(rootRef.current.getBoundingClientRect().height)
   }, [isPending])
 
   // A new width reflows the slot: let the sent card size it

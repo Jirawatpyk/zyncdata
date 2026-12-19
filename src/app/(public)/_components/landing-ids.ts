@@ -4,3 +4,18 @@
 export const CLOSING_HEADING_ID = 'contact-h'
 /** The hero form's heading ('contact.form.heading') */
 export const HERO_FORM_HEADING_ID = 'talk'
+
+/** The hero's H1 (names the #top section) */
+export const HERO_TITLE_ID = 'hero-title'
+/** The signed-in "Your systems" panel heading */
+export const MINE_HEADING_ID = 'mine-h'
+/** The Systems section ("See all systems", the arc's fallback scroll target) */
+export const SYSTEMS_SECTION_ID = 'systems'
+
+/**
+ * The element id of a system's card or chip in the Systems section (`sy-<system id>`): the arc
+ * node flight lands on it, and a signed-out card's sign-in link returns to it (?next=/#sy-<id>).
+ */
+export function systemAnchorId(systemId: string): string {
+  return `sy-${systemId}`
+}

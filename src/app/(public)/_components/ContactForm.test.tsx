@@ -292,13 +292,15 @@ describe('ContactForm', () => {
       await waitFor(() => expect(name).toHaveFocus())
     })
 
-    it('keeps the slot at its sending height while the card shows (no layout jump), until Send another', async () => {
-      const spy = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
-        return this.classList.contains('light') ? 421 : 0
+    it('keeps the slot at its exact sending height while the card shows (no layout jump), until Send another', async () => {
+      const real = HTMLElement.prototype.getBoundingClientRect
+      const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        return this.classList.contains('light') ? new DOMRect(0, 0, 300, 421.625) : real.call(this)
       })
       const { user, container } = await send()
       const slot = container.querySelector<HTMLElement>('.light')!
-      expect(slot).toHaveStyle({ minHeight: '421px' })
+      // fractional, not rounded: a rounded-up slot would grow the hero by a pixel
+      expect(slot.style.minHeight).toBe('421.625px')
       expect(slot).toHaveClass('fslot-sent')
       await user.click(screen.getByRole('button', { name: form.sendAnother }))
       expect(slot.style.minHeight).toBe('')
