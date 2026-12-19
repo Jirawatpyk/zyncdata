@@ -6,27 +6,31 @@ import {
   systemsContentSchema,
   footerContentSchema,
   themeContentSchema,
+  contactContentSchema,
+  PILLARS_FALLBACK,
+  CONTACT_FALLBACK,
+  THEME_FALLBACK,
   type HeroContent,
   type PillarsContent,
   type SystemsContent,
   type FooterContent,
   type ThemeContent,
+  type ContactContent,
 } from '@/lib/validations/content'
 
 export interface LandingPageContent {
   hero: HeroContent
   pillars: PillarsContent
   systems: SystemsContent
+  contact: ContactContent
   footer: FooterContent
   theme: ThemeContent
 }
 
-// Deploy-safety fallback: bypasses pillarsContentSchema.parse() (which requires min 1 item)
-// because this covers the case where the DB section doesn't exist yet during deploy.
+// Deploy-safety fallbacks (PILLARS_FALLBACK, CONTACT_FALLBACK, THEME_FALLBACK) cover
+// sections whose DB row doesn't exist yet. Keys added later (e.g. the landing redesign
+// copy) are defaulted inside the schemas, so an older row still parses.
 // PillarsSection handles empty items by returning null.
-const PILLARS_FALLBACK: PillarsContent = { heading: 'Our Pillars', items: [] }
-
-const THEME_FALLBACK: ThemeContent = { colorScheme: 'dxt-default', font: 'nunito', logoUrl: null, faviconUrl: null }
 
 // Wrapped in React.cache() to deduplicate DB calls within a single render pass
 // (called in both public layout.tsx and page.tsx)
@@ -48,6 +52,9 @@ export const getLandingPageContent = cache(async (): Promise<LandingPageContent>
       ? pillarsContentSchema.parse(contentMap.pillars)
       : PILLARS_FALLBACK,
     systems: systemsContentSchema.parse(contentMap.systems),
+    contact: contentMap.contact
+      ? contactContentSchema.parse(contentMap.contact)
+      : CONTACT_FALLBACK,
     footer: footerContentSchema.parse(contentMap.footer),
     theme: contentMap.theme
       ? themeContentSchema.parse(contentMap.theme)

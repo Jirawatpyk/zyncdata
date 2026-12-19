@@ -3,7 +3,8 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextResponse } from 'next/server'
-import { createMockAuth, createMockHeroContent, createMockPillarsContent, createMockThemeContent } from '@/lib/test-utils/mock-factories'
+import { createMockAuth, createMockHeroContent, createMockPillarsContent, createMockThemeContent, createMockContactContent } from '@/lib/test-utils/mock-factories'
+import { CONTACT_CONTENT_DEFAULTS } from '@/lib/validations/content'
 
 vi.mock('@/lib/auth/guard', () => ({
   requireApiAuth: vi.fn(),
@@ -123,6 +124,32 @@ describe('GET /api/content Guardrails', () => {
 
       expect(body.data.hero.title).toBe('Test Title')
     })
+
+    it('[P0] MUST return the contact draft when it exists', async () => {
+      vi.mocked(requireApiAuth).mockResolvedValue(createMockAuth())
+      const contact = createMockContactContent()
+      setupMockSupabase([
+        ...makeContentRows(),
+        { section_name: 'contact', content: contact, draft_content: { ...contact, heading: 'Draft Contact' } },
+      ])
+
+      const response = await GET()
+      const body = await response.json()
+
+      expect(body.data.contact.heading).toBe('Draft Contact')
+      expect(body.data.contact.form.submit).toBe(CONTACT_CONTENT_DEFAULTS.form.submit)
+    })
+
+    it('[P0] Missing contact row MUST fall back to defaults (not 500)', async () => {
+      vi.mocked(requireApiAuth).mockResolvedValue(createMockAuth())
+      setupMockSupabase(makeContentRows())
+
+      const response = await GET()
+      const body = await response.json()
+
+      expect(response.status).toBe(200)
+      expect(body.data.contact).toEqual(CONTACT_CONTENT_DEFAULTS)
+    })
   })
 
   describe('P1: Important Invariants', () => {
@@ -147,7 +174,7 @@ describe('GET /api/content Guardrails', () => {
       expect(body.error).toBeNull()
     })
 
-    it('[P1] Success response data MUST contain hero, pillars, systems, footer', async () => {
+    it('[P1] Success response data MUST contain hero, pillars, systems, contact, footer', async () => {
       vi.mocked(requireApiAuth).mockResolvedValue(createMockAuth())
       setupMockSupabase(makeContentRows())
 
@@ -157,6 +184,7 @@ describe('GET /api/content Guardrails', () => {
       expect(body.data).toHaveProperty('hero')
       expect(body.data).toHaveProperty('pillars')
       expect(body.data).toHaveProperty('systems')
+      expect(body.data).toHaveProperty('contact')
       expect(body.data).toHaveProperty('footer')
     })
 

@@ -1,33 +1,34 @@
 import { describe, it, expect } from 'vitest'
 import PillarsSection from '@/app/_components/PillarsSection'
 import type { PillarItem } from '@/lib/validations/content'
+import { createMockPillarItem } from '@/lib/test-utils/mock-factories'
 import { deepRender, findByType, findAllByTag, extractText, safeStringify } from '@/lib/test-utils/jsx-helpers'
 
 const mockItems: PillarItem[] = [
-  {
+  createMockPillarItem({
     title: 'DxT Smart Platform',
     description: 'Integrated ecosystem connecting CRM, ERP, HR and enterprise tools.',
     url: 'https://ba-sls.eqho.dev/login',
     icon: 'building',
-  },
-  {
+  }),
+  createMockPillarItem({
     title: 'DxT Solutions',
     description: 'AI-powered B2B solutions for enterprise communication.',
     url: 'https://www.dxt-solutions.com/',
     icon: 'lightbulb',
-  },
-  {
+  }),
+  createMockPillarItem({
     title: 'DxT AI & Data Management',
     description: 'Professional data training services and AI model management.',
     url: 'https://www.dxt-ai.com/',
     icon: 'brain',
-  },
-  {
+  }),
+  createMockPillarItem({
     title: 'DxT Game',
     description: 'Game localization ecosystem for global markets.',
     url: null,
     icon: 'gamepad',
-  },
+  }),
 ]
 
 describe('PillarsSection', () => {
@@ -80,7 +81,7 @@ describe('PillarsSection', () => {
     const jsx = deepRender(
       PillarsSection({
         heading: 'Our Pillars',
-        items: [{ title: 'No Link', description: 'Desc', url: null }],
+        items: [createMockPillarItem({ title: 'No Link', description: 'Desc', url: null, icon: undefined })],
       }),
     )
     const links = findAllByTag(jsx, 'a')

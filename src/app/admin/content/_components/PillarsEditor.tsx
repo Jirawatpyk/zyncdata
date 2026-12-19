@@ -13,6 +13,7 @@ import {
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -23,13 +24,39 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { Loader2, Plus, Trash2 } from 'lucide-react'
-import { pillarsContentSchema, type PillarsContent } from '@/lib/validations/content'
+import {
+  pillarsInputSchema,
+  PILLARS_COPY_DEFAULTS,
+  type PillarsContent,
+} from '@/lib/validations/content'
+import { SYSTEM_CATEGORIES, CATEGORY_LABELS } from '@/lib/validations/system'
 import { useUpdateSection } from '@/lib/admin/mutations/content'
+import CopyFieldset, { type CopyFieldDef } from './CopyFieldset'
 
 const ICON_OPTIONS = [
   'Shield', 'Zap', 'BarChart3', 'Globe', 'Lock',
   'Server', 'Database', 'Cloud', 'Cpu', 'Activity',
   'Settings', 'Users', 'Monitor', 'Layers', 'CheckCircle',
+]
+
+/** Select value for "no category" (Radix Select items cannot use an empty value) */
+const NO_CATEGORY = 'none'
+
+const SECTION_COPY_FIELDS: CopyFieldDef<PillarsContent>[] = [
+  { name: 'pipelineLabel', label: 'Coming-soon label', hint: 'Shown above the coming-soon systems of a business line.' },
+  { name: 'emptyText', label: 'Message for a business line with no systems' },
+  { name: 'emptyLink', label: 'Contact link text for that message' },
+  {
+    name: 'otherHeading',
+    label: 'Heading for other systems',
+    hint: 'Systems whose category is not linked to a pillar are listed last, under this heading.',
+  },
+  {
+    name: 'visit',
+    label: 'Default pillar link text',
+    template: PILLARS_COPY_DEFAULTS.visit,
+    hint: "A pillar's own link text replaces it.",
+  },
 ]
 
 interface PillarsEditorProps {
@@ -42,16 +69,8 @@ export default function PillarsEditor({ open, onOpenChange, content }: PillarsEd
   const updateSection = useUpdateSection()
 
   const form = useForm<PillarsContent>({
-    resolver: zodResolver(pillarsContentSchema) as Resolver<PillarsContent>,
-    defaultValues: {
-      heading: content.heading,
-      items: content.items.map((item) => ({
-        title: item.title,
-        description: item.description,
-        url: item.url,
-        icon: item.icon,
-      })),
-    },
+    resolver: zodResolver(pillarsInputSchema) as Resolver<PillarsContent>,
+    defaultValues: structuredClone(content),
   })
 
   const { fields, append, remove } = useFieldArray({
@@ -61,15 +80,7 @@ export default function PillarsEditor({ open, onOpenChange, content }: PillarsEd
 
   useEffect(() => {
     if (open) {
-      form.reset({
-        heading: content.heading,
-        items: content.items.map((item) => ({
-          title: item.title,
-          description: item.description,
-          url: item.url,
-          icon: item.icon,
-        })),
-      })
+      form.reset(structuredClone(content))
     }
   }, [open, content, form])
 
@@ -118,13 +129,21 @@ export default function PillarsEditor({ open, onOpenChange, content }: PillarsEd
               )}
             />
 
+            <CopyFieldset
+              legend="Business line copy"
+              description="Each pillar heads a row of systems on the landing page."
+              fields={SECTION_COPY_FIELDS}
+              testIdPrefix="pillars"
+              collapsible
+            />
+
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-medium">Pillar Items</h3>
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => append({ title: '', description: '', url: null, icon: '' })}
+                  onClick={() => append({ title: '', description: '', url: null, icon: '', category: null, linkLabel: '' })}
                   data-testid="add-pillar-button"
                 >
                   <Plus className="mr-1 h-4 w-4" />
@@ -201,6 +220,58 @@ export default function PillarsEditor({ open, onOpenChange, content }: PillarsEd
                             onChange={(e) => field.onChange(e.target.value || null)}
                           />
                         </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name={`items.${index}.linkLabel`}
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Link text</FormLabel>
+                        <FormControl>
+                          <Input
+                            placeholder={PILLARS_COPY_DEFAULTS.visit}
+                            data-testid={`pillar-link-label-${index}`}
+                            {...field}
+                            value={field.value ?? ''}
+                          />
+                        </FormControl>
+                        <FormDescription>Leave empty to use the default pillar link text.</FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name={`items.${index}.category`}
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>System category</FormLabel>
+                        <Select
+                          onValueChange={(value) => field.onChange(value === NO_CATEGORY ? null : value)}
+                          value={field.value ?? NO_CATEGORY}
+                        >
+                          <FormControl>
+                            <SelectTrigger data-testid={`pillar-category-${index}`}>
+                              <SelectValue placeholder="None" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            <SelectItem value={NO_CATEGORY}>None</SelectItem>
+                            {SYSTEM_CATEGORIES.map((category) => (
+                              <SelectItem key={category} value={category}>
+                                {CATEGORY_LABELS[category]}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormDescription>
+                          Systems in this category are listed under this pillar. Each category can be linked to one pillar.
+                        </FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}

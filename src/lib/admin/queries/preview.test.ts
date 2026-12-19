@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
-import { createMockLandingPageContent } from '@/lib/test-utils/mock-factories'
+import { createMockLandingPageContent, createMockFooterContent } from '@/lib/test-utils/mock-factories'
 import type { LandingPageContent } from '@/lib/content/queries'
 
 // Mock the content query module
@@ -54,6 +54,7 @@ describe('usePreviewData', () => {
       pillars: mockContent.pillars,
       footer: mockContent.footer,
       systems: mockContent.systems,
+      contact: mockContent.contact,
       theme: mockContent.theme,
     })
   })
@@ -109,11 +110,11 @@ describe('usePreviewData', () => {
 
   it('should include footer with camelCase fields from cache', async () => {
     const mockContent = createMockLandingPageContent({
-      footer: {
+      footer: createMockFooterContent({
         copyright: '2026 Test',
         contactEmail: 'test@example.com',
         links: [{ label: 'About', url: '/about' }],
-      },
+      }),
     })
     const queryClient = createTestQueryClient(mockContent)
 
@@ -122,7 +123,8 @@ describe('usePreviewData', () => {
     })
 
     await waitFor(() => {
-      expect(result.current.footer).toEqual({
+      expect(result.current.footer).toEqual(mockContent.footer)
+      expect(result.current.footer).toMatchObject({
         copyright: '2026 Test',
         contactEmail: 'test@example.com',
         links: [{ label: 'About', url: '/about' }],

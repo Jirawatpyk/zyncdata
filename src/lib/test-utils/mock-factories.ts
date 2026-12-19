@@ -9,7 +9,20 @@ import type { System } from '@/lib/validations/system'
 import type { HealthCheck, HealthDashboardData, SystemHealthSummary } from '@/lib/validations/health'
 import type { User } from '@supabase/supabase-js'
 import type { AuthResult } from '@/lib/auth/guard'
-import type { HeroContent, PillarsContent, FooterContent, ThemeContent } from '@/lib/validations/content'
+import {
+  HERO_COPY_DEFAULTS,
+  PILLARS_COPY_DEFAULTS,
+  SYSTEMS_COPY_DEFAULTS,
+  CONTACT_CONTENT_DEFAULTS,
+  FOOTER_COPY_DEFAULTS,
+  type HeroContent,
+  type PillarItem,
+  type PillarsContent,
+  type SystemsContent,
+  type ContactContent,
+  type FooterContent,
+  type ThemeContent,
+} from '@/lib/validations/content'
 import type { LandingPageContent } from '@/lib/content/queries'
 import type { CmsUser, LoginEvent } from '@/lib/validations/user'
 
@@ -261,40 +274,67 @@ export function createMockAuth(overrides?: Partial<AuthResult>): AuthResult {
 
 // ── Content ────────────────────────────────────────────────────────
 
+// New landing copy fields default to the approved design copy (the same
+// values the content schemas fall back to). structuredClone keeps nested
+// groups independent between tests.
+
 const HERO_DEFAULTS: HeroContent = {
   title: 'Test Title',
   subtitle: 'Test Subtitle',
   description: '<p>Test description</p>',
+  ...HERO_COPY_DEFAULTS,
 }
 
 export function createMockHeroContent(overrides?: Partial<HeroContent>): HeroContent {
-  return { ...HERO_DEFAULTS, ...overrides }
+  return { ...structuredClone(HERO_DEFAULTS), ...overrides }
+}
+
+const PILLAR_ITEM_DEFAULTS: PillarItem = {
+  title: 'Test Pillar',
+  description: 'Test pillar description',
+  url: 'https://example.com',
+  icon: 'Shield',
+  category: null,
+  linkLabel: '',
+}
+
+export function createMockPillarItem(overrides?: Partial<PillarItem>): PillarItem {
+  return { ...PILLAR_ITEM_DEFAULTS, ...overrides }
 }
 
 const PILLARS_DEFAULTS: PillarsContent = {
   heading: 'Our Pillars',
-  items: [
-    {
-      title: 'Test Pillar',
-      description: 'Test pillar description',
-      url: 'https://example.com',
-      icon: 'Shield',
-    },
-  ],
+  items: [PILLAR_ITEM_DEFAULTS],
+  ...PILLARS_COPY_DEFAULTS,
 }
 
 export function createMockPillarsContent(overrides?: Partial<PillarsContent>): PillarsContent {
-  return { ...PILLARS_DEFAULTS, ...overrides }
+  return { ...structuredClone(PILLARS_DEFAULTS), ...overrides }
+}
+
+const SYSTEMS_CONTENT_DEFAULTS: SystemsContent = {
+  ...SYSTEMS_COPY_DEFAULTS,
+  heading: 'Our Systems',
+  subtitle: 'Monitoring & management',
+}
+
+export function createMockSystemsContent(overrides?: Partial<SystemsContent>): SystemsContent {
+  return { ...structuredClone(SYSTEMS_CONTENT_DEFAULTS), ...overrides }
+}
+
+export function createMockContactContent(overrides?: Partial<ContactContent>): ContactContent {
+  return { ...structuredClone(CONTACT_CONTENT_DEFAULTS), ...overrides }
 }
 
 const FOOTER_DEFAULTS: FooterContent = {
   copyright: '2026 zyncdata. All rights reserved.',
   contactEmail: 'contact@example.com',
   links: [{ label: 'Privacy', url: '/privacy' }],
+  ...FOOTER_COPY_DEFAULTS,
 }
 
 export function createMockFooterContent(overrides?: Partial<FooterContent>): FooterContent {
-  return { ...FOOTER_DEFAULTS, ...overrides }
+  return { ...structuredClone(FOOTER_DEFAULTS), ...overrides }
 }
 
 // ── Theme ────────────────────────────────────────────────────────
@@ -314,7 +354,8 @@ export function createMockLandingPageContent(overrides?: Partial<LandingPageCont
   return {
     hero: createMockHeroContent(),
     pillars: createMockPillarsContent(),
-    systems: { heading: 'Our Systems', subtitle: 'Monitoring & management' },
+    systems: createMockSystemsContent(),
+    contact: createMockContactContent(),
     footer: createMockFooterContent(),
     theme: createMockThemeContent(),
     ...overrides,
