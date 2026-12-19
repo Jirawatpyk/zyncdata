@@ -5,6 +5,12 @@ import ContactMessagesTable, { MESSAGE_PREVIEW_LENGTH } from './ContactMessagesT
 import { createQueryWrapper } from '@/lib/test-utils'
 import { createMockContactMessage } from '@/lib/test-utils/mock-factories'
 
+// A small cap keeps the "latest N" tests fast; the real cap is 500
+vi.mock('@/lib/validations/contact', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/validations/contact')>()),
+  CONTACT_MESSAGES_LIST_LIMIT: 2,
+}))
+
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
@@ -106,6 +112,23 @@ describe('ContactMessagesTable', () => {
     expect(within(rowB).getByTestId(`status-select-${ID_B}`)).toHaveTextContent('Archived')
 
     expect(screen.getByTestId('messages-count')).toHaveTextContent('2 messages, 1 new')
+  })
+
+  it('says only the latest messages are listed when the list reaches the cap', async () => {
+    await renderLoaded([
+      createMockContactMessage({ id: ID_B }),
+      createMockContactMessage({ id: ID_A }),
+    ])
+
+    expect(screen.getByTestId('messages-limit-note')).toHaveTextContent(
+      'Showing the latest 2 messages. Older ones are not listed.',
+    )
+  })
+
+  it('does not show the cap note below the cap', async () => {
+    await renderLoaded([createMockContactMessage({ id: ID_A })])
+
+    expect(screen.queryByTestId('messages-limit-note')).not.toBeInTheDocument()
   })
 
   it('keeps the API order (newest first)', async () => {

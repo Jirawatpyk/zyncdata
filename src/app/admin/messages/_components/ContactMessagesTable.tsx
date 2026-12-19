@@ -7,6 +7,7 @@ import { Inbox } from 'lucide-react'
 import { contactMessagesQueryOptions } from '@/lib/admin/queries/contact-messages'
 import { useUpdateContactMessageStatus } from '@/lib/admin/mutations/contact-messages'
 import {
+  CONTACT_MESSAGES_LIST_LIMIT,
   CONTACT_STATUSES,
   type ContactMessage,
   type ContactSource,
@@ -155,6 +156,11 @@ export default function ContactMessagesTable() {
         <p className="text-sm text-muted-foreground" data-testid="messages-count">
           {list.length} {list.length === 1 ? 'message' : 'messages'}, {newCount} new
         </p>
+        {list.length >= CONTACT_MESSAGES_LIST_LIMIT && (
+          <p className="mt-1 text-sm text-muted-foreground" data-testid="messages-limit-note">
+            Showing the latest {CONTACT_MESSAGES_LIST_LIMIT} messages. Older ones are not listed.
+          </p>
+        )}
       </div>
 
       <Table data-testid="messages-table">

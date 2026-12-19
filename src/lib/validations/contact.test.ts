@@ -6,6 +6,7 @@ import {
   updateContactMessageStatusSchema,
   CONTACT_LIMITS,
   CONTACT_STATUSES,
+  stripControlChars,
   type ContactMessageInput,
 } from './contact'
 
@@ -186,5 +187,19 @@ describe('contactMessageIdSchema', () => {
     const result = contactMessageIdSchema.safeParse('not-a-uuid')
     expect(result.success).toBe(false)
     expect(result.error?.issues[0]?.message).toBe('Invalid message id')
+  })
+})
+
+describe('stripControlChars', () => {
+  it('removes NUL, other C0 controls and DEL', () => {
+    expect(stripControlChars('a\u0000b\u0001c\u001Fd\u007Fe\u000Bf\u000Cg')).toBe('abcdefg')
+  })
+
+  it('keeps tab, line feed and carriage return', () => {
+    expect(stripControlChars('a\tb\nc\r\nd')).toBe('a\tb\nc\r\nd')
+  })
+
+  it('leaves ordinary and non-ASCII text alone', () => {
+    expect(stripControlChars('สวัสดี Somchai 👋')).toBe('สวัสดี Somchai 👋')
   })
 })

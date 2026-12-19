@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createMockContactMessageDb } from '@/lib/test-utils/mock-factories'
+import { CONTACT_MESSAGES_LIST_LIMIT } from '@/lib/validations/contact'
+
+vi.mock('server-only', () => ({}))
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(),
@@ -12,13 +15,15 @@ const mockFrom = vi.fn()
 const mockSelect = vi.fn()
 const mockEq = vi.fn()
 const mockOrder = vi.fn()
+const mockLimit = vi.fn()
 
 function setupQuery(result: { data: unknown; error: unknown }) {
-  // The builder is chainable: select() → [eq()] → order()
-  const builder = { eq: mockEq, order: mockOrder }
+  // The builder is chainable: select() → [eq()] → order() → limit()
+  const builder = { eq: mockEq, order: mockOrder, limit: mockLimit }
   mockSelect.mockReturnValue(builder)
   mockEq.mockReturnValue(builder)
-  mockOrder.mockResolvedValue(result)
+  mockOrder.mockReturnValue(builder)
+  mockLimit.mockResolvedValue(result)
   mockFrom.mockReturnValue({ select: mockSelect })
   vi.mocked(createClient).mockResolvedValue({
     from: mockFrom,
@@ -48,6 +53,18 @@ describe('listContactMessages', () => {
     await listContactMessages()
 
     expect(mockOrder).toHaveBeenCalledWith('created_at', { ascending: false })
+  })
+
+  it('caps the list at the newest CONTACT_MESSAGES_LIST_LIMIT rows', async () => {
+    setupQuery({ data: [], error: null })
+
+    await listContactMessages()
+
+    expect(CONTACT_MESSAGES_LIST_LIMIT).toBe(500)
+    expect(mockLimit).toHaveBeenCalledWith(CONTACT_MESSAGES_LIST_LIMIT)
+    const orderCall = mockOrder.mock.invocationCallOrder[0]
+    const limitCall = mockLimit.mock.invocationCallOrder[0]
+    expect(orderCall).toBeLessThan(limitCall)
   })
 
   it('does not filter by status when none is given', async () => {

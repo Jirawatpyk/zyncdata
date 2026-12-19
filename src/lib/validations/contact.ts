@@ -21,6 +21,15 @@ export const CONTACT_LIMITS = {
   messageMax: 5000,
 } as const
 
+/**
+ * Drop C0 control characters (NUL included) and DEL, keeping tab, LF and CR.
+ * Postgres TEXT rejects NUL, so without this a pasted NUL would make the
+ * insert fail with a generic error for text the visitor cannot see.
+ */
+export function stripControlChars(value: string): string {
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+}
+
 /** The honeypot field: hidden from people, so only bots fill it in */
 export const CONTACT_HONEYPOT_FIELD = 'company'
 
@@ -54,6 +63,12 @@ export type ContactField = 'name' | 'email' | 'message'
 
 export const CONTACT_STATUSES = ['new', 'read', 'archived'] as const
 export type ContactStatus = (typeof CONTACT_STATUSES)[number]
+
+/**
+ * Most messages the inbox loads at once (newest first). A cap keeps a spam
+ * flood from making the API return, and the table render, every row.
+ */
+export const CONTACT_MESSAGES_LIST_LIMIT = 500
 
 /**
  * A stored contact message as the admin inbox sees it (camelCase app shape).

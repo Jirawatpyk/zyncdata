@@ -61,6 +61,19 @@ describe('PATCH /api/admin/contact-messages/[id]', () => {
       expect(response).toBe(authError)
       expect(updateContactMessageStatus).not.toHaveBeenCalled()
     })
+
+    it('[P0] Forbidden request MUST return 403 and not update', async () => {
+      const forbidden = NextResponse.json(
+        { data: null, error: { message: 'Forbidden', code: 'FORBIDDEN' } },
+        { status: 403 },
+      )
+      vi.mocked(requireApiAuth).mockResolvedValue(forbidden)
+
+      const response = await PATCH(createRequest({ status: 'read' }), routeParams())
+
+      expect(response.status).toBe(403)
+      expect(updateContactMessageStatus).not.toHaveBeenCalled()
+    })
   })
 
   describe('P1: Validation and response contract', () => {

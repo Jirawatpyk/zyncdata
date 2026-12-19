@@ -6,6 +6,7 @@ import { headers } from 'next/headers'
 import {
   contactMessageSchema,
   CONTACT_HONEYPOT_FIELD,
+  stripControlChars,
   type ContactField,
   type ContactFieldErrorKey,
 } from '@/lib/validations/contact'
@@ -27,6 +28,11 @@ export type ContactValues = Record<ContactField, string>
  * - `values` echoes what was sent, so the form can refill its fields (React
  *   resets a form after an action) and the sent card can say "Thanks, {name}".
  *   It never holds the honeypot or the IP address.
+ *
+ * Form contract: the form posts `name`, `email`, `message`, a hidden `source`
+ * ('hero' | 'closing') and the hidden `company` honeypot. The initial
+ * `{ status: 'idle' }` lives in the client, since a 'use server' file can only
+ * export async functions.
  */
 export type ContactState = {
   status: 'idle' | 'success' | 'invalid' | 'rateLimited' | 'error'
@@ -36,10 +42,15 @@ export type ContactState = {
 
 const FIELDS: ContactField[] = ['name', 'email', 'message']
 
-/** FormData values are string | File | null: anything but a string reads as empty */
+/**
+ * FormData values are string | File | null: anything but a string reads as empty.
+ * Control characters (NUL and the rest, but not tab or line breaks) are dropped
+ * before anything else sees the value, so validation, the stored row and the
+ * echoed values all agree, and Postgres never receives a NUL it would reject.
+ */
 function readString(formData: FormData, key: string): string {
   const value = formData.get(key)
-  return typeof value === 'string' ? value : ''
+  return typeof value === 'string' ? stripControlChars(value) : ''
 }
 
 function isContactField(key: PropertyKey | undefined): key is ContactField {

@@ -55,7 +55,8 @@ CREATE POLICY "Admins can read contact messages" ON contact_messages
     (select (auth.jwt() -> 'app_metadata' ->> 'role')) IN ('admin', 'super_admin')
   );
 
--- Admins can update messages (status changes)
+-- Admins can update messages (status changes). The policy decides which ROWS
+-- an admin may update; the column grant further down limits which COLUMNS.
 CREATE POLICY "Admins can update contact messages" ON contact_messages
   FOR UPDATE
   TO authenticated
@@ -72,3 +73,16 @@ CREATE POLICY "Service role can insert contact messages" ON contact_messages
   FOR INSERT
   TO service_role
   WITH CHECK (true);
+
+-- =============================================================================
+-- Column privileges
+-- =============================================================================
+
+-- RLS filters rows, not columns. Without this, an admin JWT calling PostgREST
+-- directly could rewrite a visitor's name, email or message after the fact.
+-- Signed-in users may change only `status`; the trigger above still sets
+-- updated_at, because column privileges apply to the statement's SET list,
+-- not to changes a BEFORE trigger makes. anon has no policy, so it is revoked
+-- too, to keep the grants honest.
+REVOKE UPDATE ON contact_messages FROM anon, authenticated;
+GRANT UPDATE (status) ON contact_messages TO authenticated;

@@ -233,6 +233,42 @@ describe('submitContactAction', () => {
       })
     })
 
+    it('drops NUL and other control characters before storing, keeping line breaks', async () => {
+      const result = await submitContactAction(
+        initialState,
+        buildFormData({
+          name: 'Som\u0000chai',
+          email: 'somchai@example.com\u0000',
+          message: 'Line one\u0000\u0007\nLine two\twith a tab',
+        }),
+      )
+
+      expect(result.status).toBe('success')
+      expect(mockCreateContactMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'Somchai',
+          email: 'somchai@example.com',
+          message: 'Line one\nLine two\twith a tab',
+        }),
+      )
+      expect(result.values).toEqual({
+        name: 'Somchai',
+        email: 'somchai@example.com',
+        message: 'Line one\nLine two\twith a tab',
+      })
+    })
+
+    it('does not count control characters toward the message minimum', async () => {
+      const result = await submitContactAction(
+        initialState,
+        buildFormData({ message: 'Hi\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000' }),
+      )
+
+      expect(result.fieldErrors).toEqual({ message: 'tooShort' })
+      expect(result.values?.message).toBe('Hi')
+      expect(mockCreateContactMessage).not.toHaveBeenCalled()
+    })
+
     it.each(['', 'footer'])('returns error (no field errors) for an invalid source %j', async (source) => {
       const result = await submitContactAction(initialState, buildFormData({ source }))
 
