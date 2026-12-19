@@ -13,8 +13,8 @@ export type LandingStatus = 'online' | 'offline' | 'coming_soon' | null
  * `url` is the one place the landing's URL rule lives:
  * - signed out: the key is absent (never `undefined`), so no system URL can reach the HTML,
  *   the RSC payload or a client island's props;
- * - signed in: the real URL, except coming-soon systems, which never carry theirs and link to
- *   `/coming-soon?system=<name>` instead.
+ * - signed in: the real URL, except coming-soon systems, which never carry one (the landing shows
+ *   them as pipeline chips, which link nowhere).
  */
 export interface LandingSystem {
   id: string
@@ -30,11 +30,6 @@ export interface LandingSystem {
 /** The statuses the landing shows; anything else reads as unknown */
 export function toLandingStatus(status: string | null): LandingStatus {
   return status === 'online' || status === 'offline' || status === 'coming_soon' ? status : null
-}
-
-/** Where a signed-in visitor goes for a coming-soon system */
-export function comingSoonHref(name: string): string {
-  return `/coming-soon?system=${encodeURIComponent(name)}`
 }
 
 /**
@@ -53,7 +48,7 @@ export function toLandingSystems(systems: readonly System[], isAuthenticated: bo
       logoUrl: s.logoUrl,
       category: s.category,
     }
-    if (isAuthenticated) item.url = status === 'coming_soon' ? comingSoonHref(s.name) : s.url
+    if (isAuthenticated && status !== 'coming_soon') item.url = s.url
     return item
   })
 }

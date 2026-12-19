@@ -39,7 +39,6 @@ const EMPTY_FIELDS: Field[] = [
 const ARIA_FIELDS: Field[] = [
   { name: 'openAria', label: 'Card label when signed in', template: D.openAria, multiline: true },
   { name: 'signInAria', label: 'Card label when signed out', template: D.signInAria, multiline: true },
-  { name: 'soonAria', label: 'Coming-soon details link label (signed in)', template: D.soonAria, multiline: true },
 ]
 
 const STATUS_FIELDS: Field[] = [

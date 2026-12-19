@@ -24,13 +24,11 @@ test.describe('Landing Page (signed in)', () => {
     await expect(card).toHaveAttribute('rel', 'noopener noreferrer')
   })
 
-  test('a coming-soon chip is followed by a details link to /coming-soon', async ({ adminPage }) => {
+  test('coming-soon systems are chips only: no link, no system URL', async ({ adminPage }) => {
     const systems = adminPage.locator('#systems')
     await expect(systems.getByRole('button', { name: 'SLS, Coming soon' })).toBeVisible()
-    await expect(systems.getByRole('link', { name: 'SLS, Coming soon. See details' })).toHaveAttribute(
-      'href',
-      '/coming-soon?system=SLS',
-    )
+    await expect(systems.locator('.pul a')).toHaveCount(0)
+    expect(await adminPage.content()).not.toContain('/coming-soon')
   })
 
   test('the pillar link to a system is shown when signed in', async ({ adminPage }) => {

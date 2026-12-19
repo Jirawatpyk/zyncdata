@@ -182,17 +182,13 @@ function SystemCard({ system: s, isAuthenticated, copy, colorScheme, renderedAt 
 interface ChipProps {
   system: LandingSystem
   word: string
-  isAuthenticated: boolean
-  /** systems.soonAria: the signed-in details link's label */
-  soonAria: string
 }
 
 /**
  * A coming-soon system as a pipeline chip: a button whose description opens in a small panel
- * (PipelineChips). Signed in, a details link to /coming-soon?system=<name> follows the chip
- * (`url` from getLandingSystems, never the system's own address); signed out there is none.
+ * (PipelineChips). It links nowhere, signed in or out (coming-soon systems carry no `url`).
  */
-function PipelineChip({ system: s, word, isAuthenticated, soonAria }: ChipProps) {
+function PipelineChip({ system: s, word }: ChipProps) {
   const id = systemAnchorId(s.id)
   const desc = s.description ?? ''
   return (
@@ -216,16 +212,6 @@ function PipelineChip({ system: s, word, isAuthenticated, soonAria }: ChipProps)
         <span id={`${id}-d`} className="sr">
           {desc}
         </span>
-      )}
-      {isAuthenticated && s.url && (
-        <a className="clnk" href={s.url} aria-label={fillTemplate(soonAria, { name: s.name, status: word })}>
-          <span aria-hidden="true" className="clk">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1B2329" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M5 12h14" />
-              <path d="m12 5 7 7-7 7" />
-            </svg>
-          </span>
-        </a>
       )}
     </li>
   )
@@ -295,7 +281,7 @@ export default function SystemsSection({
               </p>
               <ul aria-labelledby={pid} className="pul">
                 {r.soon.map((s) => (
-                  <PipelineChip key={s.id} system={s} word={soonWord} isAuthenticated={isAuthenticated} soonAria={copy.soonAria} />
+                  <PipelineChip key={s.id} system={s} word={soonWord} />
                 ))}
               </ul>
             </PipelineChips>

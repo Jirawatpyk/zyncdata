@@ -47,8 +47,8 @@ test.describe('Landing Page', () => {
     for (const host of ['tinedy.zyncdata.app', 'eneos.zyncdata.app', 'ba-sls.eqho.dev', 'voca.dxt-ai.com']) {
       expect(html).not.toContain(host)
     }
-    // coming-soon chips carry no details link signed out
-    await expect(page.locator('#systems a.clnk')).toHaveCount(0)
+    // coming-soon chips link nowhere
+    await expect(page.locator('#systems .pul a')).toHaveCount(0)
     expect(html).not.toContain('/coming-soon')
   })
 

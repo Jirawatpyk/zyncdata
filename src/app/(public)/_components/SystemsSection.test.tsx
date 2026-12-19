@@ -57,14 +57,15 @@ const base: LandingSystem[] = [
 
 const URLS: Record<string, string> = {
   TINEDY: 'https://tinedy.example.com',
-  SLS: '/coming-soon?system=SLS',
+  SLS: 'https://sls.example.com',
   QERP: 'https://qerp.example.com',
   VOCA: 'https://voca.example.com',
   ENEOS: 'https://eneos.example.com',
-  Hearthstone: '/coming-soon?system=Hearthstone',
+  Hearthstone: 'https://hearthstone.example.com',
   Stray: 'https://stray.example.com',
-  'Other One': '/coming-soon?system=Other%20One',
+  'Other One': 'https://other.example.com',
 }
+// getLandingSystems never gives a coming-soon system a url; the chips must not render one even if it did
 const signedIn = base.map((s) => ({ ...s, url: URLS[s.name] }))
 
 const props = (over: Partial<SystemsSectionProps> = {}): SystemsSectionProps => ({
@@ -226,7 +227,6 @@ describe('SystemsSection', () => {
       for (const url of Object.values(URLS)) expect(html).not.toContain(url)
       expect(html).not.toContain('example.com')
       expect(html).not.toContain('coming-soon')
-      expect(html).not.toContain('class="clnk"')
       const hrefs = Array.from(html.matchAll(/<a [^>]*href="([^"]*)"/g)).map((m) => m[1])
       for (const href of hrefs) expect(href).toMatch(/^(\/auth\/login(\?next=%2F%23sy-[0-9a-f-]+)?|#contact|https:\/\/(platform\.example\.org|www\.dxt-solutions\.example)\/)$/)
     })
@@ -252,20 +252,16 @@ describe('SystemsSection', () => {
       expect(container.innerHTML).not.toContain('/auth/login')
     })
 
-    it('a coming-soon chip is followed by a details link to /coming-soon?system=<name>', () => {
-      renderSection({ isAuthenticated: true, landingSystems: signedIn })
-      const link = screen.getByRole('link', { name: 'SLS, Coming soon. See details' })
-      expect(link).toHaveAttribute('href', '/coming-soon?system=SLS')
-      expect(link).not.toHaveAttribute('target')
-      // a sibling of the chip button (the arc's anchor stays on the button)
-      const chip = screen.getByRole('button', { name: 'SLS, Coming soon' })
-      expect(link.parentElement).toBe(chip.parentElement)
-      expect(chip.contains(link)).toBe(false)
-      expect(screen.getByRole('link', { name: 'Other One, Coming soon. See details' })).toHaveAttribute(
-        'href',
-        '/coming-soon?system=Other%20One',
-      )
-      expect(screen.getAllByRole('link', { name: /See details$/ })).toHaveLength(3)
+    it('coming-soon chips link nowhere: no details link, no system URL, chips only (the design)', () => {
+      const { container } = renderSection({ isAuthenticated: true, landingSystems: signedIn })
+      for (const name of ['SLS', 'Hearthstone', 'Other One']) {
+        const chip = screen.getByRole('button', { name: `${name}, Coming soon` })
+        expect(chip.closest('li')?.querySelector('a')).toBeNull()
+      }
+      for (const url of ['https://sls.example.com', 'https://hearthstone.example.com', 'https://other.example.com'])
+        expect(container.innerHTML).not.toContain(url)
+      expect(container.innerHTML).not.toContain('coming-soon')
+      expect(container.querySelectorAll('.pul a')).toHaveLength(0)
     })
   })
 

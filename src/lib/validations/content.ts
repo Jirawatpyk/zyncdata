@@ -47,7 +47,6 @@ export const SYSTEMS_COPY_DEFAULTS = {
   emptyLink: 'Talk to DxT',
   openAria: '{name}, {status}. Open: {desc} (opens in a new tab)',
   signInAria: '{name}, {status}. Sign in to open: {desc}',
-  soonAria: '{name}, {status}. See details',
   newTab: '(opens in a new tab)',
   status: {
     online: 'Online',
@@ -241,7 +240,6 @@ export const systemsContentSchema = z.object({
   emptyLink: text(systemsTextDefaults.emptyLink),
   openAria: text(systemsTextDefaults.openAria),
   signInAria: text(systemsTextDefaults.signInAria),
-  soonAria: text(systemsTextDefaults.soonAria),
   newTab: text(systemsTextDefaults.newTab),
   status: z
     .object({

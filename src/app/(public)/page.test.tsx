@@ -85,14 +85,14 @@ describe('Home (landing URL security wiring)', () => {
     },
   )
 
-  it('[P0] signed in (aal2): real card URLs, coming-soon details link, the pillar link shown', async () => {
+  it('[P0] signed in (aal2): real card URLs, the pillar link shown, coming soon links nowhere', async () => {
     session('aal2')
     const html = await renderHome()
     expect(html).toContain('href="https://tinedy.example.app"')
     expect(html).toContain('href="https://voca.example.app"')
     expect(html).toContain(`href="${SLS_PILLAR_URL}"`)
     expect(html).toContain('Sign in at the platform')
-    expect(html).toContain('href="/coming-soon?system=SLS"')
+    expect(html).not.toContain('/coming-soon')
     // coming soon and offline never carry their own address, even signed in
     expect(html).not.toContain('https://ba-sls.example.dev/login"')
     expect(html).not.toContain('qerp.example.app')

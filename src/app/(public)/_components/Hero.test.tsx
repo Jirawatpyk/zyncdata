@@ -73,11 +73,11 @@ const base: LandingSystem[] = [
 
 const URLS: Record<string, string> = {
   TINEDY: 'https://tinedy.example.com',
-  SLS: '/coming-soon?system=SLS',
   ENEOS: 'https://eneos.example.com',
   QERP: 'https://qerp.example.com',
 }
-const signedIn = base.map((s) => ({ ...s, url: URLS[s.name] }))
+// as getLandingSystems: coming-soon systems carry no url, signed in or out
+const signedIn = base.map((s) => (URLS[s.name] ? { ...s, url: URLS[s.name] } : s))
 
 function renderHero(over: Partial<HeroProps> = {}) {
   return render(

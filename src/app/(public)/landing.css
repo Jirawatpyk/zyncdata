@@ -1036,29 +1036,6 @@ body:has(.dx) {
 .dx .chev {
   flex: none;
 }
-/* Signed in only: a chip's details link (/coming-soon?system=<name>), a 44px target right after it */
-.dx .clnk {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  margin-left: -2px;
-  border-radius: 999px;
-}
-.dx .clk {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.5);
-  transition:
-    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 0.2s;
-}
 .dx .ctip {
   position: absolute;
   z-index: 6;
@@ -1626,12 +1603,6 @@ body:has(.dx) {
     transform: scale(1.3);
   }
   .dx .chip:hover .sf,
-  .dx .clnk:hover .clk {
-    background: #ffffff;
-  }
-  .dx .clnk:hover .clk {
-    transform: translateX(2px);
-  }
   .dx .navl:hover {
     color: #ffffff !important;
     text-decoration: underline !important;
@@ -1965,8 +1936,7 @@ body:has(.dx) {
   transition: none !important;
 }
 .dx.rm .sf,
-.dx.rm .pa,
-.dx.rm .clk {
+.dx.rm .pa {
   transform: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1976,8 +1946,7 @@ body:has(.dx) {
     transition: none !important;
   }
   .dx .sf,
-  .dx .pa,
-  .dx .clk {
+  .dx .pa {
     transform: none !important;
   }
 }

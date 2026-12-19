@@ -5,7 +5,6 @@ vi.mock('@/lib/systems/queries', () => ({ getEnabledSystems: vi.fn() }))
 
 import { getEnabledSystems } from '@/lib/systems/queries'
 import {
-  comingSoonHref,
   getEnabledSystemUrlKeys,
   getLandingSystems,
   toLandingStatus,
@@ -67,15 +66,18 @@ describe('toLandingSystems', () => {
     for (const s of systems) expect(json).not.toContain(s.url)
   })
 
-  it('signed in: every system has a url; coming-soon systems link to /coming-soon, never their own URL', () => {
+  it('signed in: every live system has its url; coming-soon systems carry no url key at all', () => {
     const out = toLandingSystems(systems, true)
     expect(out.map((s) => s.url)).toEqual([
       'https://tinedy.example.com',
-      '/coming-soon?system=Project%20V',
+      undefined,
       'https://eneos.example.com',
       'https://voca.example.com',
     ])
-    expect(JSON.stringify(out)).not.toContain('projectv.example.com')
+    expect(Object.prototype.hasOwnProperty.call(out[1], 'url')).toBe(false)
+    const json = JSON.stringify(out)
+    expect(json).not.toContain('projectv.example.com')
+    expect(json).not.toContain('/coming-soon')
   })
 
   it('keeps the query order and maps the fields the landing uses', () => {
@@ -94,12 +96,6 @@ describe('toLandingSystems', () => {
   })
 })
 
-describe('comingSoonHref', () => {
-  it('encodes the name as a query value', () => {
-    expect(comingSoonHref('A&B / C')).toBe('/coming-soon?system=A%26B%20%2F%20C')
-  })
-})
-
 describe('getLandingSystems', () => {
   beforeEach(() => {
     vi.mocked(getEnabledSystems).mockReset()
@@ -112,7 +108,7 @@ describe('getLandingSystems', () => {
     expect(out).toHaveLength(4)
     expect(out.some((s) => 'url' in s)).toBe(false)
     const signedIn = await getLandingSystems({ isAuthenticated: true })
-    expect(signedIn.every((s) => typeof s.url === 'string')).toBe(true)
+    expect(signedIn.map((s) => typeof s.url === 'string')).toEqual([true, false, true, true])
   })
 })
 
