@@ -151,14 +151,18 @@ export async function resetConsecutiveFailures(
 export async function runAllHealthChecks(): Promise<HealthCheckResult[]> {
   const supabase = createServiceClient()
 
-  const { data: systems, error } = await supabase
+  const { data: rows, error } = await supabase
     .from('systems')
     .select('id, name, url, status, timeout_threshold, failure_threshold')
     .eq('enabled', true)
     .is('deleted_at', null)
 
   if (error) throw error
-  if (!systems || systems.length === 0) return []
+  // Coming-soon systems are not checked: a reachable address must not flip them to online (the
+  // landing would move them out of "In the pipeline"). Filtered here, not with .neq() in the
+  // query, which would also drop never-checked systems whose status is NULL.
+  const systems = (rows ?? []).filter((s) => s.status !== 'coming_soon')
+  if (systems.length === 0) return []
 
   const results = await withConcurrencyLimit(
     systems.map((system) => async () => {

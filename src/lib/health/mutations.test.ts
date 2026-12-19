@@ -554,6 +554,35 @@ describe('runAllHealthChecks', () => {
     )
   })
 
+  it('skips coming-soon systems (never flipped to online) but still checks never-checked ones', async () => {
+    mockIs.mockResolvedValue({
+      data: [
+        { id: 'f47ac10b-58cc-4372-a567-0e02b2c3d479', name: 'SLS', url: 'https://sls.example.com', status: 'coming_soon', timeout_threshold: null, failure_threshold: null },
+        { id: 'b58dc20c-69dd-5483-b678-1f13c3d4e590', name: 'New', url: 'https://new.example.com', status: null, timeout_threshold: null, failure_threshold: null },
+      ],
+      error: null,
+    })
+
+    const results = await runAllHealthChecks()
+
+    expect(checkSystemHealthWithRetry).toHaveBeenCalledTimes(1)
+    expect(checkSystemHealthWithRetry).toHaveBeenCalledWith(
+      { id: 'b58dc20c-69dd-5483-b678-1f13c3d4e590', url: 'https://new.example.com' },
+      undefined,
+    )
+    expect(checkSystemHealthWithRetry).not.toHaveBeenCalledWith(expect.objectContaining({ url: 'https://sls.example.com' }), undefined)
+    expect(results).toHaveLength(1)
+  })
+
+  it('returns an empty array when every enabled system is coming soon', async () => {
+    mockIs.mockResolvedValue({
+      data: [{ id: 'f47ac10b-58cc-4372-a567-0e02b2c3d479', name: 'SLS', url: 'https://sls.example.com', status: 'coming_soon', timeout_threshold: null, failure_threshold: null }],
+      error: null,
+    })
+    expect(await runAllHealthChecks()).toEqual([])
+    expect(checkSystemHealthWithRetry).not.toHaveBeenCalled()
+  })
+
   it('should return empty array when no systems exist', async () => {
     mockIs.mockResolvedValue({ data: [], error: null })
 
