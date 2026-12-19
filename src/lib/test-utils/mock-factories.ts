@@ -25,6 +25,7 @@ import {
 } from '@/lib/validations/content'
 import type { LandingPageContent } from '@/lib/content/queries'
 import type { CmsUser, LoginEvent } from '@/lib/validations/user'
+import type { ContactMessage } from '@/lib/validations/contact'
 
 // ── System (camelCase — app shape) ──────────────────────────────────
 
@@ -260,6 +261,64 @@ export function createMockLoginEventList(count: number, overrides?: Partial<Logi
       ...overrides,
     }),
   )
+}
+
+// ── Contact Message ─────────────────────────────────────────────────
+
+const CONTACT_MESSAGE_DEFAULTS: ContactMessage = {
+  id: 'c0a8012e-7f3b-4c5d-9e6f-1a2b3c4d5e6f',
+  name: 'Somchai Jaidee',
+  email: 'somchai@example.com',
+  message: 'Hello, I would like to learn more about your platform.',
+  source: 'hero',
+  status: 'new',
+  createdAt: '2026-12-19T08:00:00+00:00',
+  updatedAt: '2026-12-19T08:00:00+00:00',
+}
+
+export function createMockContactMessage(overrides?: Partial<ContactMessage>): ContactMessage {
+  return { ...CONTACT_MESSAGE_DEFAULTS, ...overrides }
+}
+
+export function createMockContactMessageList(
+  count: number,
+  overrides?: Partial<ContactMessage>,
+): ContactMessage[] {
+  return Array.from({ length: count }, (_, i) =>
+    createMockContactMessage({
+      id: `00000000-0000-4000-a000-${String(i + 1).padStart(12, '0')}`,
+      name: `Sender ${i + 1}`,
+      email: `sender${i + 1}@example.com`,
+      ...overrides,
+    }),
+  )
+}
+
+/** Database row shape (snake_case) as selected by the inbox queries */
+export type ContactMessageDb = {
+  id: string
+  name: string
+  email: string
+  message: string
+  source: string
+  status: string
+  created_at: string
+  updated_at: string
+}
+
+export function createMockContactMessageDb(overrides?: Partial<ContactMessageDb>): ContactMessageDb {
+  const m = CONTACT_MESSAGE_DEFAULTS
+  return {
+    id: m.id,
+    name: m.name,
+    email: m.email,
+    message: m.message,
+    source: m.source,
+    status: m.status,
+    created_at: m.createdAt,
+    updated_at: m.updatedAt,
+    ...overrides,
+  }
 }
 
 // ── Auth ────────────────────────────────────────────────────────────

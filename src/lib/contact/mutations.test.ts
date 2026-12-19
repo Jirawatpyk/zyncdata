@@ -11,7 +11,18 @@ vi.mock('@/lib/supabase/service', () => ({
   createServiceClient: () => ({ from: mockFrom }),
 }))
 
-import { createContactMessage, type CreateContactMessageInput } from './mutations'
+const mockServerFrom = vi.fn()
+
+vi.mock('@/lib/supabase/server', () => ({
+  createClient: () => Promise.resolve({ from: mockServerFrom }),
+}))
+
+import {
+  createContactMessage,
+  updateContactMessageStatus,
+  type CreateContactMessageInput,
+} from './mutations'
+import { createMockContactMessageDb } from '@/lib/test-utils/mock-factories'
 
 const input: CreateContactMessageInput = {
   name: 'Somchai',
@@ -71,5 +82,64 @@ describe('createContactMessage', () => {
     mockSingle.mockResolvedValue({ data: null, error: dbError })
 
     await expect(createContactMessage(input)).rejects.toBe(dbError)
+  })
+})
+
+describe('updateContactMessageStatus', () => {
+  const id = 'c0a8012e-7f3b-4c5d-9e6f-1a2b3c4d5e6f'
+  const mockUpdate = vi.fn()
+  const mockEq = vi.fn()
+  const mockUpdateSelect = vi.fn()
+  const mockMaybeSingle = vi.fn()
+
+  beforeEach(() => {
+    mockServerFrom.mockReturnValue({ update: mockUpdate })
+    mockUpdate.mockReturnValue({ eq: mockEq })
+    mockEq.mockReturnValue({ select: mockUpdateSelect })
+    mockUpdateSelect.mockReturnValue({ maybeSingle: mockMaybeSingle })
+    mockMaybeSingle.mockResolvedValue({
+      data: createMockContactMessageDb({ id, status: 'read' }),
+      error: null,
+    })
+  })
+
+  it('updates the status through the RLS-bound server client', async () => {
+    await updateContactMessageStatus(id, 'read')
+
+    expect(mockServerFrom).toHaveBeenCalledWith('contact_messages')
+    expect(mockUpdate).toHaveBeenCalledWith({ status: 'read' })
+    expect(mockEq).toHaveBeenCalledWith('id', id)
+    expect(mockUpdateSelect).toHaveBeenCalledWith(
+      'id, name, email, message, source, status, created_at, updated_at',
+    )
+    expect(mockFrom).not.toHaveBeenCalled()
+  })
+
+  it('returns the updated message in camelCase', async () => {
+    const result = await updateContactMessageStatus(id, 'read')
+
+    expect(result).toEqual({
+      id,
+      name: 'Somchai Jaidee',
+      email: 'somchai@example.com',
+      message: 'Hello, I would like to learn more about your platform.',
+      source: 'hero',
+      status: 'read',
+      createdAt: '2026-12-19T08:00:00+00:00',
+      updatedAt: '2026-12-19T08:00:00+00:00',
+    })
+  })
+
+  it('returns null when no row was updated', async () => {
+    mockMaybeSingle.mockResolvedValue({ data: null, error: null })
+
+    await expect(updateContactMessageStatus(id, 'archived')).resolves.toBeNull()
+  })
+
+  it('throws when the update fails', async () => {
+    const dbError = { message: 'permission denied', code: '42501' }
+    mockMaybeSingle.mockResolvedValue({ data: null, error: dbError })
+
+    await expect(updateContactMessageStatus(id, 'archived')).rejects.toBe(dbError)
   })
 })

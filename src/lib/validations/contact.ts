@@ -49,3 +49,40 @@ export const contactMessageSchema = z.object({
 export type ContactMessageInput = z.input<typeof contactMessageSchema>
 export type ContactMessageData = z.infer<typeof contactMessageSchema>
 export type ContactField = 'name' | 'email' | 'message'
+
+// ── Admin inbox ─────────────────────────────────────────────────────
+
+export const CONTACT_STATUSES = ['new', 'read', 'archived'] as const
+export type ContactStatus = (typeof CONTACT_STATUSES)[number]
+
+/**
+ * A stored contact message as the admin inbox sees it (camelCase app shape).
+ * The IP address and user agent stay in the database: the inbox does not
+ * need them, so they are never selected or sent to the browser.
+ */
+export const contactMessageRecordSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  email: z.string(),
+  message: z.string(),
+  source: z.enum(CONTACT_SOURCES),
+  status: z.enum(CONTACT_STATUSES),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+})
+
+export type ContactMessage = z.infer<typeof contactMessageRecordSchema>
+
+/** One inbox status, e.g. the GET ?status filter */
+export const contactStatusSchema = z.enum(CONTACT_STATUSES, {
+  message: 'Status must be new, read or archived',
+})
+
+/** Body of PATCH /api/admin/contact-messages/[id] */
+export const updateContactMessageStatusSchema = z.object({
+  status: contactStatusSchema,
+})
+
+export type UpdateContactMessageStatusInput = z.infer<typeof updateContactMessageStatusSchema>
+
+export const contactMessageIdSchema = z.string().uuid({ message: 'Invalid message id' })

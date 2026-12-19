@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest'
-import { contactMessageSchema, CONTACT_LIMITS, type ContactMessageInput } from './contact'
+import {
+  contactMessageSchema,
+  contactMessageRecordSchema,
+  contactMessageIdSchema,
+  updateContactMessageStatusSchema,
+  CONTACT_LIMITS,
+  CONTACT_STATUSES,
+  type ContactMessageInput,
+} from './contact'
 
 const valid: ContactMessageInput = {
   name: 'Somchai',
@@ -120,5 +128,63 @@ describe('contactMessageSchema', () => {
     it.each(['', 'footer', undefined])('rejects %j', (source) => {
       expect(contactMessageSchema.safeParse({ ...valid, source }).success).toBe(false)
     })
+  })
+})
+
+describe('contactMessageRecordSchema', () => {
+  const record = {
+    id: 'f47ac10b-58cc-4372-a567-0e02b2c3d479',
+    name: 'Somchai',
+    email: 'somchai@example.com',
+    message: 'Hello there, I would like a demo.',
+    source: 'hero',
+    status: 'new',
+    createdAt: '2026-12-19T08:00:00+00:00',
+    updatedAt: '2026-12-19T08:00:00+00:00',
+  }
+
+  it('accepts a stored message with a PostgREST timestamp offset', () => {
+    expect(contactMessageRecordSchema.parse(record)).toEqual(record)
+  })
+
+  it('rejects an unknown status', () => {
+    expect(contactMessageRecordSchema.safeParse({ ...record, status: 'spam' }).success).toBe(false)
+  })
+
+  it('rejects an unknown source', () => {
+    expect(contactMessageRecordSchema.safeParse({ ...record, source: 'footer' }).success).toBe(false)
+  })
+
+  it('strips columns the inbox does not use', () => {
+    const parsed = contactMessageRecordSchema.parse({ ...record, ipAddress: '1.2.3.4' })
+    expect(parsed).not.toHaveProperty('ipAddress')
+  })
+})
+
+describe('updateContactMessageStatusSchema', () => {
+  it.each(CONTACT_STATUSES)('accepts status %s', (status) => {
+    expect(updateContactMessageStatusSchema.parse({ status })).toEqual({ status })
+  })
+
+  it('rejects an unknown status with a readable message', () => {
+    const result = updateContactMessageStatusSchema.safeParse({ status: 'deleted' })
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0]?.message).toBe('Status must be new, read or archived')
+  })
+
+  it('rejects a missing status', () => {
+    expect(updateContactMessageStatusSchema.safeParse({}).success).toBe(false)
+  })
+})
+
+describe('contactMessageIdSchema', () => {
+  it('accepts a uuid', () => {
+    expect(contactMessageIdSchema.safeParse('f47ac10b-58cc-4372-a567-0e02b2c3d479').success).toBe(true)
+  })
+
+  it('rejects a non-uuid', () => {
+    const result = contactMessageIdSchema.safeParse('not-a-uuid')
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0]?.message).toBe('Invalid message id')
   })
 })

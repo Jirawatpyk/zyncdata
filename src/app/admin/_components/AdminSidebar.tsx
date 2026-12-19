@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Monitor, FileText, Palette, Eye, BarChart3, Settings, Users, X } from 'lucide-react'
+import { Monitor, FileText, Palette, Eye, BarChart3, Inbox, Settings, Users, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 
@@ -22,6 +22,7 @@ const navItems: NavItem[] = [
   { label: 'Branding', href: '/admin/branding', icon: Palette },
   { label: 'Preview', href: '/admin/preview', icon: Eye },
   { label: 'Analytics', href: '/admin/analytics', icon: BarChart3 },
+  { label: 'Messages', href: '/admin/messages', icon: Inbox },
   { label: 'Users', href: '/admin/users', icon: Users, requiredRole: 'super_admin' },
   { label: 'Settings', href: '/admin/settings', icon: Settings },
 ]
