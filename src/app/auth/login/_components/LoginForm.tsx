@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Eye, EyeOff } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { safeNextPath } from '@/lib/auth/safe-next'
 
 const initialState: LoginState = { error: null, rateLimited: false }
 
@@ -42,6 +43,8 @@ export default function LoginForm() {
   const searchParams = useSearchParams()
   const urlError = searchParams.get('error')
   const urlErrorMessage = urlError ? URL_ERROR_MESSAGES[urlError] ?? null : null
+  // Return target (e.g. a landing system card): passed on only when safe; loginAction re-checks it
+  const next = safeNextPath(searchParams.get('next'))
 
   return (
     <div className="w-full max-w-sm rounded-xl bg-gradient-to-br from-dxt-primary/25 via-white/10 to-dxt-secondary/25 p-px shadow-xl shadow-dxt-primary/10 motion-safe:animate-fade-up">
@@ -66,6 +69,7 @@ export default function LoginForm() {
       </div>
 
       <form action={formAction} className="space-y-4">
+        {next && <input type="hidden" name="next" value={next} data-testid="login-next" />}
         <div className="space-y-2">
           <Label htmlFor="email">Email</Label>
           <Input

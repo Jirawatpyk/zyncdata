@@ -133,4 +133,24 @@ describe('Auth Callback Route - GET', () => {
       expect(redirectSpy).toHaveBeenCalledWith('https://example.com/admin')
     })
   })
+
+  describe('next param guardrails (safeNextPath)', () => {
+    it.each([
+      ['/%5Cevil.com', 'an encoded backslash'],
+      ['/%2F%2Fevil.com', 'an encoded double slash'],
+      ['/\\evil.com', 'a slash-backslash'],
+      ['/%09/evil.com', 'an encoded tab'],
+      ['javascript:alert(1)', 'a javascript: URL'],
+    ])('[P0] rejects %s (%s) and falls back to /admin', async (next) => {
+      mockExchangeCodeForSession.mockResolvedValue({ error: null })
+      await GET(buildRequest(`https://example.com/auth/callback?code=valid-code&next=${encodeURIComponent(next)}`))
+      expect(redirectSpy).toHaveBeenCalledWith('https://example.com/admin')
+    })
+
+    it('[P1] keeps a landing card return target with its fragment', async () => {
+      mockExchangeCodeForSession.mockResolvedValue({ error: null })
+      await GET(buildRequest('https://example.com/auth/callback?code=valid-code&next=%2F%23sy-abc'))
+      expect(redirectSpy).toHaveBeenCalledWith('https://example.com/#sy-abc')
+    })
+  })
 })

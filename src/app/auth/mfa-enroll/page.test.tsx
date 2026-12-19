@@ -17,10 +17,17 @@ vi.mock('next/navigation', () => ({
 }))
 
 vi.mock('./_components/MfaEnrollForm', () => ({
-  default: () => <div data-testid="mfa-enroll-form">MfaEnrollForm</div>,
+  default: ({ next }: { next?: string | null }) => (
+    <div data-testid="mfa-enroll-form" data-next={next ?? ''}>
+      MfaEnrollForm
+    </div>
+  ),
 }))
 
+import { render, screen } from '@testing-library/react'
 import MfaEnrollPage, { metadata } from './page'
+
+const params = (next?: string) => ({ searchParams: Promise.resolve(next === undefined ? {} : { next }) })
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -30,7 +37,7 @@ describe('MfaEnrollPage', () => {
   it('should redirect to login when user is not authenticated', async () => {
     mockGetCurrentUser.mockResolvedValue(null)
 
-    await expect(MfaEnrollPage()).rejects.toThrow('NEXT_REDIRECT')
+    await expect(MfaEnrollPage(params())).rejects.toThrow('NEXT_REDIRECT')
     expect(mockRedirect).toHaveBeenCalledWith('/auth/login')
   })
 
@@ -41,7 +48,7 @@ describe('MfaEnrollPage', () => {
       needsMfaVerification: true,
     })
 
-    await expect(MfaEnrollPage()).rejects.toThrow('NEXT_REDIRECT')
+    await expect(MfaEnrollPage(params())).rejects.toThrow('NEXT_REDIRECT')
     expect(mockRedirect).toHaveBeenCalledWith('/auth/mfa-verify')
   })
 
@@ -52,7 +59,7 @@ describe('MfaEnrollPage', () => {
       needsMfaVerification: false,
     })
 
-    await expect(MfaEnrollPage()).rejects.toThrow('NEXT_REDIRECT')
+    await expect(MfaEnrollPage(params())).rejects.toThrow('NEXT_REDIRECT')
     expect(mockRedirect).toHaveBeenCalledWith('/admin')
   })
 
@@ -63,9 +70,36 @@ describe('MfaEnrollPage', () => {
       needsMfaVerification: false,
     })
 
-    const result = await MfaEnrollPage()
+    const result = await MfaEnrollPage(params())
     expect(result).toBeTruthy()
     expect(mockRedirect).not.toHaveBeenCalled()
+  })
+
+  describe('?next= across the MFA hop', () => {
+    it('carries a safe next to verify, to login, and to the end', async () => {
+      mockGetCurrentUser.mockResolvedValue({ id: 'user-1' })
+      mockGetMfaStatus.mockResolvedValue({ hasNoFactors: false, needsMfaVerification: true })
+      await expect(MfaEnrollPage(params('/#sy-abc'))).rejects.toThrow('NEXT_REDIRECT')
+      expect(mockRedirect).toHaveBeenLastCalledWith('/auth/mfa-verify?next=%2F%23sy-abc')
+
+      mockGetMfaStatus.mockResolvedValue({ hasNoFactors: false, needsMfaVerification: false })
+      await expect(MfaEnrollPage(params('/#sy-abc'))).rejects.toThrow('NEXT_REDIRECT')
+      expect(mockRedirect).toHaveBeenLastCalledWith('/#sy-abc')
+
+      mockGetCurrentUser.mockResolvedValue(null)
+      await expect(MfaEnrollPage(params('/#sy-abc'))).rejects.toThrow('NEXT_REDIRECT')
+      expect(mockRedirect).toHaveBeenLastCalledWith('/auth/login?next=%2F%23sy-abc')
+    })
+
+    it('hands the safe next to the form; an unsafe one is dropped', async () => {
+      mockGetCurrentUser.mockResolvedValue({ id: 'user-1' })
+      mockGetMfaStatus.mockResolvedValue({ hasNoFactors: true, needsMfaVerification: false })
+      const { unmount } = render(await MfaEnrollPage(params('/#sy-abc')))
+      expect(screen.getByTestId('mfa-enroll-form')).toHaveAttribute('data-next', '/#sy-abc')
+      unmount()
+      render(await MfaEnrollPage(params('//evil.com')))
+      expect(screen.getByTestId('mfa-enroll-form')).toHaveAttribute('data-next', '')
+    })
   })
 
   it('should export correct metadata', () => {

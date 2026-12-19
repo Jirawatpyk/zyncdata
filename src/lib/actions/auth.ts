@@ -8,6 +8,7 @@ import { getLoginRatelimit } from '@/lib/ratelimit/login'
 import { safeLimit } from '@/lib/ratelimit/safe-limit'
 import { headers } from 'next/headers'
 import { recordLoginEvent, getClientInfo } from '@/lib/users/login-events'
+import { DEFAULT_AFTER_LOGIN, safeNextPath, withNextParam } from '@/lib/auth/safe-next'
 
 export type LoginState = {
   error: string | null
@@ -33,6 +34,9 @@ export async function loginAction(
     return { error: parsed.error.issues[0].message, rateLimited: false }
   }
 
+  // Return target (hidden field from LoginForm): only a safe same-origin path survives
+  const next = safeNextPath(formData.get('next'))
+
   const clientInfo = await getClientInfo()
 
   // Attempt sign in + check MFA status
@@ -41,12 +45,13 @@ export async function loginAction(
 
     // Check MFA status after successful login
     const { hasNoFactors, needsMfaVerification } = await getMfaStatus()
+    // The next survives the MFA hop as a query param (re-checked by each MFA page)
     if (hasNoFactors) {
-      redirect('/auth/mfa-enroll')
+      redirect(withNextParam('/auth/mfa-enroll', next))
     } else if (needsMfaVerification) {
-      redirect('/auth/mfa-verify')
+      redirect(withNextParam('/auth/mfa-verify', next))
     } else {
-      redirect('/admin')
+      redirect(next ?? DEFAULT_AFTER_LOGIN)
     }
   } catch (err) {
     // redirect() throws a NEXT_REDIRECT error — rethrow it

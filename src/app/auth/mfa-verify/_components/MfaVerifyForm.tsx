@@ -14,6 +14,7 @@ import { logoutAction } from '@/lib/actions/logout'
 import { verifyMfaEnrollment } from '@/lib/auth/mutations'
 import type { MfaEnrollState } from '@/lib/actions/mfa'
 import BackupCodeVerifyForm from './BackupCodeVerifyForm'
+import { DEFAULT_AFTER_LOGIN, safeNextPath, withNextParam } from '@/lib/auth/safe-next'
 
 type Mode = 'totp' | 'backup'
 
@@ -44,7 +45,14 @@ function SubmitButton({ disabled }: { disabled: boolean }) {
   )
 }
 
-export default function MfaVerifyForm() {
+export interface MfaVerifyFormProps {
+  /** Safe return target carried from sign-in (already checked by the page); default /admin */
+  next?: string | null
+}
+
+export default function MfaVerifyForm({ next }: MfaVerifyFormProps = {}) {
+  // re-checked here too: the client never trusts a prop for a redirect target
+  const done = safeNextPath(next) ?? DEFAULT_AFTER_LOGIN
   const router = useRouter()
   const [mode, setMode] = useState<Mode>('totp')
   const [factorId, setFactorId] = useState<string | null>(null)
@@ -83,7 +91,7 @@ export default function MfaVerifyForm() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ eventType: 'login_success', metadata: { mfa_method: 'totp' } }),
         }).catch(() => { /* silent — don't block navigation */ })
-        router.push('/admin')
+        router.push(done)
         return result
       } catch {
         verifyInProgress.current = false
@@ -116,7 +124,7 @@ export default function MfaVerifyForm() {
 
       const totpFactors = data?.totp ?? []
       if (totpFactors.length === 0) {
-        router.push('/auth/mfa-enroll')
+        router.push(withNextParam('/auth/mfa-enroll', next))
         return
       }
 
@@ -129,7 +137,7 @@ export default function MfaVerifyForm() {
         setLoadingFactors(false)
       }
     }
-  }, [router])
+  }, [router, next])
 
   useEffect(() => {
     if (factorsLoaded.current) return
@@ -142,8 +150,8 @@ export default function MfaVerifyForm() {
   }, [loadFactors])
 
   const handleBackupCodeSuccess = useCallback(() => {
-    router.push('/admin')
-  }, [router])
+    router.push(done)
+  }, [router, done])
 
   const handleRetryFactors = useCallback(() => {
     factorsLoaded.current = false
