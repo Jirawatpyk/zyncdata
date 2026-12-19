@@ -39,7 +39,8 @@ One branded portal that shows DxT's real systems with live health status, manage
 - **Binding:** any new landing copy that a redesign introduces must also become editable in the CMS (added to the content schema and the `/admin/content` editor), never hard-coded. Examples are a secondary call to action, the pillars intro line, pillar link labels, the signed-out note, and empty-state text. Live data such as statuses, counts and check times stays computed, not edited.
 - **Current behaviour (from code, not re-confirmed):** logged-out visitors can see systems but cannot open them, and real system URLs are never rendered into the HTML for them (`src/components/patterns/SystemCard.tsx`).
 - **Current behaviour (from code, not re-confirmed):** admins choose one of three colour schemes (`dxt-default`, `ocean-blue`, `midnight-purple`) and one of three fonts (Nunito, Inter, Open Sans) (`src/lib/validations/content.ts`).
-- **Undecided:** how a prospective client gets in touch. There is no contact form in the code, and the footer contact email is optional in the CMS.
+- **Decided:** the landing redesign adds a way for prospective clients to get in touch with DxT. Nothing exists yet: there is no contact form in the code, and the footer contact email is optional in the CMS. Its copy is CMS-editable like the rest of the page. Still to design: its fields and where messages go. The codebase already depends on `resend` for email, and the CMS has `footer.contact_email`.
+- **Scope:** this is a redesign, not a polish pass. Features the landing page needs but doesn't have yet may be added, as long as they respect the constraints above.
 
 ## Brand Commitments
 
@@ -59,7 +60,7 @@ One branded portal that shows DxT's real systems with live health status, manage
 ## Product Principles
 
 1. **Show, don't claim.** The portfolio is real systems with real status, not marketing statements.
-2. **Serve both audiences on one page.** A client employee and a prospective client should each find what they came for.
+2. **Serve both audiences on one page.** A client employee should be able to open their system, and a prospective client should be able to get in touch.
 3. **Anything an admin can edit in the CMS stays editable.**
 
 ## Accessibility & Inclusion
