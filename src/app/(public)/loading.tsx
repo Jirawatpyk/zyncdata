@@ -1,5 +1,3 @@
-import GridSkeleton from '@/app/_components/GridSkeleton'
-
 export default function Loading() {
   return (
     <div className="min-h-screen">
@@ -15,7 +13,7 @@ export default function Loading() {
         </div>
       </section>
 
-      {/* Pillars skeleton — matches PillarsSection.tsx */}
+      {/* Pillars skeleton (Step 5 redoes this file for the new landing) */}
       <section className="bg-slate-50 py-16 md:py-20">
         <div className="mx-auto max-w-7xl px-4 md:px-8">
           <div className="mb-10 text-center">
@@ -42,7 +40,11 @@ export default function Loading() {
             <div className="mx-auto h-10 w-48 animate-pulse rounded bg-gray-200" />
             <div className="mx-auto h-5 w-72 animate-pulse rounded bg-gray-200" />
           </div>
-          <GridSkeleton />
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="h-28 animate-pulse rounded-xl bg-muted" />
+            ))}
+          </div>
         </div>
       </section>
     </div>

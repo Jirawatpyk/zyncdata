@@ -4,7 +4,13 @@ import { createMockSystem } from '@/lib/test-utils/mock-factories'
 vi.mock('@/lib/systems/queries', () => ({ getEnabledSystems: vi.fn() }))
 
 import { getEnabledSystems } from '@/lib/systems/queries'
-import { comingSoonHref, getLandingSystems, toLandingStatus, toLandingSystems } from './landing'
+import {
+  comingSoonHref,
+  getEnabledSystemUrlKeys,
+  getLandingSystems,
+  toLandingStatus,
+  toLandingSystems,
+} from './landing'
 
 const systems = [
   createMockSystem({
@@ -107,5 +113,22 @@ describe('getLandingSystems', () => {
     expect(out.some((s) => 'url' in s)).toBe(false)
     const signedIn = await getLandingSystems({ isAuthenticated: true })
     expect(signedIn.every((s) => typeof s.url === 'string')).toBe(true)
+  })
+})
+
+describe('getEnabledSystemUrlKeys', () => {
+  beforeEach(() => {
+    vi.mocked(getEnabledSystems).mockReset()
+    vi.mocked(getEnabledSystems).mockResolvedValue(systems)
+  })
+
+  it('returns the normalised URL of every enabled system, coming soon included', async () => {
+    const keys = await getEnabledSystemUrlKeys()
+    expect([...keys].sort()).toEqual([
+      'https://eneos.example.com',
+      'https://projectv.example.com',
+      'https://tinedy.example.com',
+      'https://voca.example.com',
+    ])
   })
 })

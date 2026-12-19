@@ -30,7 +30,7 @@ export interface LandingPageContent {
 // Deploy-safety fallbacks (PILLARS_FALLBACK, CONTACT_FALLBACK, THEME_FALLBACK) cover
 // sections whose DB row doesn't exist yet. Keys added later (e.g. the landing redesign
 // copy) are defaulted inside the schemas, so an older row still parses.
-// PillarsSection handles empty items by returning null.
+// The landing Systems section renders whatever pillar items there are.
 
 // Wrapped in React.cache() to deduplicate DB calls within a single render pass
 // (called in both public layout.tsx and page.tsx)

@@ -2,6 +2,7 @@ import 'server-only'
 import { cache } from 'react'
 import { getEnabledSystems } from '@/lib/systems/queries'
 import type { System } from '@/lib/validations/system'
+import { systemUrlKeys } from './pillar-links'
 
 /** A system's status on the landing page; null = status unknown (never checked, or a value we do not show) */
 export type LandingStatus = 'online' | 'offline' | 'coming_soon' | null
@@ -66,4 +67,13 @@ const readEnabledSystems = cache(getEnabledSystems)
  */
 export async function getLandingSystems({ isAuthenticated }: { isAuthenticated: boolean }): Promise<LandingSystem[]> {
   return toLandingSystems(await readEnabledSystems(), isAuthenticated)
+}
+
+/**
+ * The normalised URLs of every enabled system (coming soon included), for hiding pillar links
+ * that point at a system from signed-out visitors. Server-only, never passed to a component:
+ * the page uses it to drop those links before rendering.
+ */
+export async function getEnabledSystemUrlKeys(): Promise<Set<string>> {
+  return systemUrlKeys((await readEnabledSystems()).map((s) => s.url))
 }

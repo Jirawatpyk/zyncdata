@@ -1,0 +1,314 @@
+import { describe, it, expect } from 'vitest'
+import { render, screen, within } from '@testing-library/react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { pillarsContentSchema, systemsContentSchema } from '@/lib/validations/content'
+import type { LandingSystem } from '@/lib/systems/landing'
+import SystemsSection, { signInHref, type SystemsSectionProps } from './SystemsSection'
+
+const systemsCopy = systemsContentSchema.parse({
+  heading: 'Systems',
+  subtitle: 'Every DxT system in the portal, grouped by business line.',
+})
+const pillars = pillarsContentSchema.parse({
+  heading: 'Our Pillars',
+  items: [
+    {
+      title: 'DxT Smart Platform',
+      description: 'Unified ecosystem.',
+      url: 'https://platform.example.org/',
+      icon: 'building',
+      category: 'dxt_smart_platform',
+      linkLabel: 'Sign in at platform.example.org',
+    },
+    {
+      title: 'DxT Solutions',
+      description: 'AI-powered platforms.',
+      url: 'https://www.dxt-solutions.example/',
+      icon: 'lightbulb',
+      category: 'dxt_solutions',
+    },
+    { title: 'DxT AI & Data', description: 'Data services.', url: null, icon: 'brain', category: null },
+    { title: 'DxT Game', description: 'Game localization.', url: null, icon: 'gamepad', category: 'dxt_game' },
+  ],
+})
+const NOW = Date.parse('2026-12-19T12:00:00Z')
+
+const sys = (o: Partial<LandingSystem> & Pick<LandingSystem, 'id' | 'name'>): LandingSystem => ({
+  description: `${o.name} description`,
+  status: 'coming_soon',
+  lastCheckedAt: null,
+  logoUrl: null,
+  category: 'dxt_smart_platform',
+  ...o,
+})
+
+const ID = (n: number) => `00000000-0000-4000-a000-0000000000${String(n).padStart(2, '0')}`
+
+const base: LandingSystem[] = [
+  sys({ id: ID(1), name: 'TINEDY', status: 'online', lastCheckedAt: '2026-12-19T11:59:00Z', logoUrl: '/logos/tinedy.svg' }),
+  sys({ id: ID(2), name: 'SLS' }),
+  sys({ id: ID(3), name: 'QERP', status: 'offline', lastCheckedAt: '2026-12-19T11:50:00Z' }),
+  sys({ id: ID(4), name: 'VOCA', status: null, category: 'dxt_solutions' }),
+  sys({ id: ID(5), name: 'ENEOS', status: 'online', category: 'dxt_solutions', lastCheckedAt: '2026-12-19T11:58:00Z' }),
+  sys({ id: ID(6), name: 'Hearthstone', category: 'dxt_game', description: null }),
+  sys({ id: ID(7), name: 'Stray', status: 'online', category: null }),
+  sys({ id: ID(8), name: 'Other One', category: 'other' }),
+]
+
+const URLS: Record<string, string> = {
+  TINEDY: 'https://tinedy.example.com',
+  SLS: '/coming-soon?system=SLS',
+  QERP: 'https://qerp.example.com',
+  VOCA: 'https://voca.example.com',
+  ENEOS: 'https://eneos.example.com',
+  Hearthstone: '/coming-soon?system=Hearthstone',
+  Stray: 'https://stray.example.com',
+  'Other One': '/coming-soon?system=Other%20One',
+}
+const signedIn = base.map((s) => ({ ...s, url: URLS[s.name] }))
+
+const props = (over: Partial<SystemsSectionProps> = {}): SystemsSectionProps => ({
+  systems: systemsCopy,
+  pillars,
+  landingSystems: base,
+  isAuthenticated: false,
+  signInLabel: 'Sign in',
+  colorScheme: 'dxt-default',
+  renderedAt: NOW,
+  ...over,
+})
+
+const renderSection = (over: Partial<SystemsSectionProps> = {}) => render(<SystemsSection {...props(over)} />)
+
+const rowTitles = (container: HTMLElement) =>
+  Array.from(container.querySelectorAll('.row h3')).map((h) => h.textContent)
+const rowOf = (title: string) => screen.getByRole('heading', { level: 3, name: title }).closest('.row') as HTMLElement
+
+describe('SystemsSection', () => {
+  it('heading and subtitle from systems.* copy, labelling the #systems section', () => {
+    renderSection()
+    const section = screen.getByRole('region', { name: 'Systems' })
+    expect(section).toHaveAttribute('id', 'systems')
+    expect(section).toHaveTextContent(systemsCopy.subtitle)
+  })
+
+  it('one row per pillar in CMS order, then the catch-all row for null, other and unmapped categories', () => {
+    const { container } = renderSection()
+    expect(rowTitles(container)).toEqual(['DxT Smart Platform', 'DxT Solutions', 'DxT AI & Data', 'DxT Game', 'Other'])
+    const other = rowOf('Other')
+    expect(within(other).getByText('Stray')).toBeInTheDocument()
+    expect(within(other).getByText('Other One')).toBeInTheDocument()
+    // the catch-all row has no icon, the pillar rows do
+    expect(other.querySelector('.ricon')).toBeNull()
+    expect(rowOf('DxT Game').querySelector('.ricon')).not.toBeNull()
+  })
+
+  it('omits the catch-all row when every system maps to a pillar', () => {
+    const { container } = renderSection({ landingSystems: base.slice(0, 6) })
+    expect(rowTitles(container)).not.toContain('Other')
+  })
+
+  it('maps a category that no pillar links to into the catch-all row', () => {
+    const noGame = { ...pillars, items: pillars.items.filter((p) => p.category !== 'dxt_game') }
+    renderSection({ pillars: noGame })
+    expect(within(rowOf('Other')).getByText('Hearthstone')).toBeInTheDocument()
+  })
+
+  it('row meta: total and non-zero counts, or "all coming soon"', () => {
+    renderSection()
+    expect(rowOf('DxT Smart Platform').querySelector('.rmeta')).toHaveTextContent('3 systems, 1 online, 1 offline')
+    expect(rowOf('DxT Solutions').querySelector('.rmeta')).toHaveTextContent('2 systems, 1 online, 1 status unknown')
+    expect(rowOf('DxT Game').querySelector('.rmeta')).toHaveTextContent('1 system, all coming soon')
+    expect(rowOf('DxT AI & Data').querySelector('.rmeta')).toBeNull()
+  })
+
+  it('a pillar with no systems shows pillars.emptyText and links to #contact', () => {
+    renderSection()
+    const empty = rowOf('DxT AI & Data').querySelector('.rempty')!
+    expect(empty).toHaveTextContent(pillars.emptyText)
+    expect(within(empty as HTMLElement).getByRole('link', { name: pillars.emptyLink })).toHaveAttribute('href', '#contact')
+  })
+
+  it('no systems at all: one section-level empty state, no per-row empty notes, no sign-in note', () => {
+    const { container } = renderSection({ landingSystems: [] })
+    expect(container.querySelector('.sysempty')).toHaveTextContent(systemsCopy.empty)
+    expect(container.querySelectorAll('.rempty')).toHaveLength(0)
+    expect(container.querySelector('.sysnote')).toBeNull()
+    expect(rowTitles(container)).toEqual(['DxT Smart Platform', 'DxT Solutions', 'DxT AI & Data', 'DxT Game'])
+  })
+
+  it('cards for live, offline and unknown systems (online first), chips for coming soon', () => {
+    renderSection()
+    const row = rowOf('DxT Smart Platform')
+    const cards = row.querySelectorAll('.plist > li > *')
+    expect(Array.from(cards).map((c) => c.querySelector('.pnm')?.textContent)).toEqual(['TINEDY', 'QERP'])
+    const chips = within(row).getAllByRole('button')
+    expect(chips.map((c) => c.textContent)).toEqual(['SLS'])
+    expect(row.querySelector('.plbl')).toHaveTextContent(pillars.pipelineLabel)
+    expect(within(row).getByRole('list', { name: pillars.pipelineLabel })).toBeInTheDocument()
+  })
+
+  it('every card and chip root carries the anchor id the arc flies to', () => {
+    const { container } = renderSection()
+    for (const s of base) expect(container.querySelector(`#sy-${s.id}`)).not.toBeNull()
+    // only the inert card takes programmatic focus; links and buttons already can
+    expect(container.querySelector(`#sy-${ID(3)}`)).toHaveAttribute('tabindex', '-1')
+    expect(container.querySelector(`#sy-${ID(1)}`)).not.toHaveAttribute('tabindex')
+  })
+
+  it('chips: a button with its status in the name, described by the system description', () => {
+    renderSection()
+    const chip = screen.getByRole('button', { name: 'SLS, Coming soon' })
+    // the panel is a visual copy of the description, so no aria-expanded (nothing to expand into)
+    expect(chip).not.toHaveAttribute('aria-expanded')
+    expect(chip).toHaveAttribute('data-on', 'false')
+    expect(chip).toHaveAttribute('id', `sy-${ID(2)}`)
+    expect(chip).toHaveAccessibleDescription('SLS description')
+    // no description: no describedby
+    expect(screen.getByRole('button', { name: 'Hearthstone, Coming soon' })).not.toHaveAttribute('aria-describedby')
+  })
+
+  it('status words and check times (offline red diamond, unknown ring)', () => {
+    const { container } = renderSection()
+    expect(container.querySelector(`#sy-${ID(1)}`)).toHaveTextContent('Online · checked 1 min ago')
+    const offline = container.querySelector(`#sy-${ID(3)}`)!
+    expect(offline).toHaveTextContent('Offline · checked 10 min ago')
+    expect(offline.querySelector('.pst-off .pdot.d-off')).not.toBeNull()
+    expect(container.querySelector(`#sy-${ID(4)}`)).toHaveTextContent('Status unknown')
+    expect(container.querySelector(`#sy-${ID(4)} .pdot.d-unk`)).not.toBeNull()
+  })
+
+  it('offline cards are inert groups named by their name and status', () => {
+    renderSection()
+    const card = screen.getByRole('group', { name: /QERP/ })
+    expect(card).toHaveAccessibleName('QERP Offline · checked 10 min ago')
+    expect(card.closest('a')).toBeNull()
+  })
+
+  it('logo with the initial tile behind it; no logo: the tile alone', () => {
+    const { container } = renderSection()
+    const tinedy = container.querySelector(`#sy-${ID(1)}`)!
+    expect(tinedy.querySelector('img[data-logo]')).toHaveAttribute('src', '/logos/tinedy.svg')
+    expect(tinedy.querySelector('img + .lg-tile')).toHaveTextContent('T')
+    const voca = container.querySelector(`#sy-${ID(4)}`)!
+    expect(voca.querySelector('img')).toBeNull()
+    expect(voca.querySelector('.lg-tile')).toHaveTextContent('V')
+  })
+
+  describe('signed out', () => {
+    it('online and unknown cards link to sign-in with ?next= back to the card', () => {
+      renderSection()
+      const card = screen.getByRole('link', { name: /^TINEDY, Online, checked 1 min ago\. Sign in to open/ })
+      expect(card).toHaveAttribute('href', `/auth/login?next=%2F%23sy-${ID(1)}`)
+      expect(card).not.toHaveAttribute('target')
+      expect(card).toHaveTextContent(systemsCopy.signInCta)
+      expect(screen.getByRole('link', { name: /^VOCA, Status unknown\. Sign in to open/ })).toHaveAttribute(
+        'href',
+        `/auth/login?next=%2F%23sy-${ID(4)}`,
+      )
+    })
+
+    it('shows the signed-out note with a sign-in link', () => {
+      const { container } = renderSection()
+      const note = container.querySelector('.sysnote')!
+      expect(note).toHaveTextContent(systemsCopy.signedOutNote)
+      expect(within(note as HTMLElement).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/auth/login')
+    })
+
+    it('no sign-in note when nothing can be opened', () => {
+      const { container } = renderSection({ landingSystems: base.filter((s) => s.status === 'coming_soon') })
+      expect(container.querySelector('.sysnote')).toBeNull()
+    })
+
+    it('no system URL anywhere in the rendered HTML (hrefs included), even if systems carried one', () => {
+      // isAuthenticated decides: systems that (wrongly) still carry a url must not render it signed out
+      const html = renderToStaticMarkup(<SystemsSection {...props({ landingSystems: signedIn })} />)
+      for (const url of Object.values(URLS)) expect(html).not.toContain(url)
+      expect(html).not.toContain('example.com')
+      expect(html).not.toContain('coming-soon')
+      expect(html).not.toContain('class="clnk"')
+      const hrefs = Array.from(html.matchAll(/<a [^>]*href="([^"]*)"/g)).map((m) => m[1])
+      for (const href of hrefs) expect(href).toMatch(/^(\/auth\/login(\?next=%2F%23sy-[0-9a-f-]+)?|#contact|https:\/\/(platform\.example\.org|www\.dxt-solutions\.example)\/)$/)
+    })
+  })
+
+  describe('signed in', () => {
+    it('open cards link to the real URL in a new tab, with the openAria name and new-tab text', () => {
+      renderSection({ isAuthenticated: true, landingSystems: signedIn })
+      const card = screen.getByRole('link', { name: /^TINEDY, Online, checked 1 min ago\. Open: TINEDY description/ })
+      expect(card).toHaveAttribute('href', 'https://tinedy.example.com')
+      expect(card).toHaveAttribute('target', '_blank')
+      expect(card).toHaveAttribute('rel', 'noopener noreferrer')
+      expect(card.querySelector('.sr')).toHaveTextContent(systemsCopy.newTab)
+      expect(screen.getByRole('link', { name: /^Stray, Online\. Open/ })).toHaveAttribute('href', 'https://stray.example.com')
+    })
+
+    it('offline stays inert, coming soon stays a chip (never a system URL), no sign-in note', () => {
+      const { container } = renderSection({ isAuthenticated: true, landingSystems: signedIn })
+      expect(screen.getByRole('group', { name: /QERP/ })).toBeInTheDocument()
+      expect(container.innerHTML).not.toContain('https://qerp.example.com')
+      expect(screen.getByRole('button', { name: 'SLS, Coming soon' })).toBeInTheDocument()
+      expect(container.querySelector('.sysnote')).toBeNull()
+      expect(container.innerHTML).not.toContain('/auth/login')
+    })
+
+    it('a coming-soon chip is followed by a details link to /coming-soon?system=<name>', () => {
+      renderSection({ isAuthenticated: true, landingSystems: signedIn })
+      const link = screen.getByRole('link', { name: 'SLS, Coming soon. See details' })
+      expect(link).toHaveAttribute('href', '/coming-soon?system=SLS')
+      expect(link).not.toHaveAttribute('target')
+      // a sibling of the chip button (the arc's anchor stays on the button)
+      const chip = screen.getByRole('button', { name: 'SLS, Coming soon' })
+      expect(link.parentElement).toBe(chip.parentElement)
+      expect(chip.contains(link)).toBe(false)
+      expect(screen.getByRole('link', { name: 'Other One, Coming soon. See details' })).toHaveAttribute(
+        'href',
+        '/coming-soon?system=Other%20One',
+      )
+      expect(screen.getAllByRole('link', { name: /See details$/ })).toHaveLength(3)
+    })
+  })
+
+  describe('pillar links', () => {
+    it('https link with its linkLabel, else "Visit {domain}", opening in a new tab', () => {
+      renderSection()
+      const a = screen.getByRole('link', { name: /Sign in at platform\.example\.org/ })
+      expect(a).toHaveAttribute('href', 'https://platform.example.org/')
+      expect(a).toHaveAttribute('target', '_blank')
+      expect(a).toHaveTextContent(systemsCopy.newTab)
+      expect(screen.getByRole('link', { name: /^Visit dxt-solutions\.example/ })).toHaveAttribute(
+        'href',
+        'https://www.dxt-solutions.example/',
+      )
+    })
+
+    it('a pillar without a url (or hidden by the page) renders no link', () => {
+      const hidden = { ...pillars, items: pillars.items.map((p, i) => (i === 0 ? { ...p, url: null, linkLabel: '' } : p)) }
+      renderSection({ pillars: hidden })
+      expect(screen.queryByRole('link', { name: /platform\.example\.org/ })).toBeNull()
+      expect(rowOf('DxT Smart Platform').querySelector('.rlink')).toBeNull()
+    })
+  })
+
+  it('two pillars whose titles slug the same get distinct row and pipeline-label ids', () => {
+    const twins = {
+      ...pillars,
+      items: [
+        { ...pillars.items[0], title: 'DxT ระบบ' },
+        { ...pillars.items[3], title: 'DxT งาน' },
+      ],
+    }
+    const { container } = renderSection({ pillars: twins })
+    const ids = Array.from(container.querySelectorAll('[id]')).map((e) => e.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(container.querySelector('#sys-dxt')).not.toBeNull()
+    expect(container.querySelector('#sys-dxt-2')).not.toBeNull()
+    // each pipeline list is labelled by its own row's label
+    const lists = Array.from(container.querySelectorAll('ul.pul'))
+    expect(lists.map((l) => l.getAttribute('aria-labelledby'))).toEqual(['pl-dxt', 'pl-dxt-2', 'pl-other'])
+  })
+
+  it('signInHref encodes the return target', () => {
+    expect(signInHref('sy-abc')).toBe('/auth/login?next=%2F%23sy-abc')
+  })
+})

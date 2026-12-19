@@ -11,6 +11,10 @@ export const HERO_TITLE_ID = 'hero-title'
 export const MINE_HEADING_ID = 'mine-h'
 /** The Systems section ("See all systems", the arc's fallback scroll target) */
 export const SYSTEMS_SECTION_ID = 'systems'
+/** The Systems section heading */
+export const SYSTEMS_HEADING_ID = 'systems-h'
+/** The closing contact section (empty states link to it) */
+export const CLOSING_SECTION_ID = 'contact'
 
 /**
  * The element id of a system's card or chip in the Systems section (`sy-<system id>`): the arc

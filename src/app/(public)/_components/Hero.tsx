@@ -5,10 +5,10 @@ import { cn } from '@/lib/utils'
 import ContactForm from './ContactForm'
 import HeroArc, { type ArcSystem } from './HeroArc'
 import CheckAge from './CheckAge'
+import StatusLine from './StatusLine'
 import { checkAge, latestCheck } from './check-age'
 import { fillTemplate } from '@/lib/content/fill-template'
 import { heroLegend, heroWords, type LegendMark } from './hero-text'
-import { statusText, type StatusCopy } from './system-status'
 import { initialOf, systemTile } from './system-tile'
 import { HERO_TITLE_ID, MINE_HEADING_ID, SYSTEMS_SECTION_ID } from './landing-ids'
 
@@ -34,21 +34,6 @@ const MARK_CLASS: Record<LegendMark, string> = {
   offline: 'mk mk-off',
   unknown: 'mk mk-unk',
   soon: 'mk mk-soon',
-}
-
-/** Status line that refreshes its check time on the client */
-function StatusLine({ system, copy, renderedAt }: { system: LandingSystem; copy: StatusCopy; renderedAt: number }) {
-  const { status, lastCheckedAt } = system
-  if (lastCheckedAt && (status === 'online' || status === 'offline') && checkAge(lastCheckedAt, renderedAt)) {
-    return (
-      <CheckAge
-        template={status === 'online' ? copy.checked : copy.offChecked}
-        at={lastCheckedAt}
-        renderedAt={renderedAt}
-      />
-    )
-  }
-  return <>{statusText(system, copy, renderedAt)}</>
 }
 
 /**

@@ -719,6 +719,362 @@ body:has(.dx) {
   }
 }
 
+/* ── Systems section (#systems): rows by business line, cards, pipeline chips ── */
+
+.dx .sys {
+  position: relative;
+  background: var(--mint);
+  color: #1b2329;
+  padding: 112px 0 96px;
+}
+.dx .sysdots {
+  position: absolute;
+  right: -60px;
+  top: -60px;
+  width: 520px;
+  height: 380px;
+  background-image: radial-gradient(var(--p) 2px, transparent 2.4px);
+  background-size: 16px 16px;
+  -webkit-mask-image: radial-gradient(circle at 100% 0, #000 10%, transparent 70%);
+  mask-image: radial-gradient(circle at 100% 0, #000 10%, transparent 70%);
+}
+.dx .swrap {
+  position: relative;
+  max-width: 1328px;
+  margin: 0 auto;
+  padding: 0 56px;
+  box-sizing: border-box;
+}
+.dx .sysh {
+  margin: 0;
+  font-size: clamp(32px, 1vw + 26px, 40px);
+  line-height: 1.1;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.dx .syssub {
+  margin: 14px 0 0;
+  max-width: 640px;
+  font-size: 18px;
+  line-height: 1.6;
+  color: #3b4a52;
+  text-wrap: pretty;
+}
+.dx .sysnote {
+  margin: 18px 0 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 16px;
+  color: #3b4a52;
+}
+.dx .sysnote a,
+.dx .sysempty a,
+.dx .rempty a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+  color: #1b2329;
+}
+.dx .sysempty {
+  margin: 32px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 14px;
+  box-sizing: border-box;
+  padding: 12px 26px;
+  border-radius: 28px;
+  border: 1.5px dashed var(--line3);
+  font-size: 16px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: #3b4a52;
+}
+.dx .rows {
+  margin-top: 40px;
+}
+.dx .row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  column-gap: 48px;
+  row-gap: 20px;
+  padding: 40px 0;
+  border-top: 1px solid var(--line);
+}
+.dx .rcol,
+.dx .rtt {
+  min-width: 0;
+}
+.dx .rhd {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+.dx .ricon {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  background: #1b2329;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dx .rtt {
+  padding-top: 2px;
+}
+.dx .rt {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.dx .rmeta {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #3b4a52;
+}
+.dx .rdesc {
+  margin: 14px 0 0;
+  max-width: 560px;
+  font-size: 16px;
+  line-height: 1.55;
+  color: #3b4a52;
+  text-wrap: pretty;
+}
+.dx .rlink {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #1b2329;
+}
+.dx .rbody {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.dx .rempty {
+  margin: 0;
+  align-self: start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 14px;
+  font-size: 16px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: #3b4a52;
+}
+/* Cards: live (a.scd, 2px --fldb edge and shadow on the lifting .sf surface) and inert (.ps) */
+.dx .plist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  align-content: start;
+  gap: 12px;
+}
+.dx .sli {
+  display: grid;
+}
+.dx a.scd {
+  display: grid;
+  height: 100%;
+  border-radius: 28px;
+  color: #1b2329;
+  text-decoration: none;
+}
+.dx .scf,
+.dx .ps {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  box-sizing: border-box;
+  padding: 9px 20px 16px 9px;
+  border-radius: 28px;
+}
+.dx .scf {
+  background: #ffffff;
+  border: 2px solid var(--fldb);
+}
+.dx .ps {
+  height: 100%;
+  background: rgba(255, 255, 255, 0.42);
+  border: 1.5px solid transparent;
+}
+.dx .scd .lg,
+.dx .ps .lg,
+.dx .scd .lg-tile,
+.dx .ps .lg-tile {
+  width: 46px;
+  height: 46px;
+}
+.dx .scd .pn,
+.dx .ps .pn {
+  padding-top: 3px;
+}
+.dx .scd .pa {
+  margin-top: 6px;
+}
+.dx .pst-off {
+  color: #8a1c1c;
+}
+/* status marks, each a different shape as well as a different word */
+.dx .pdot.d-off {
+  width: 8px;
+  height: 8px;
+  margin: 5.5px 1px 0;
+  border-radius: 1px;
+  transform: rotate(45deg);
+  background: #8a1c1c;
+}
+.dx .pdot.d-unk {
+  background: none;
+  border: 2px solid #3b4a52;
+}
+.dx .sdesc {
+  margin-top: 6px;
+  font-size: 16px;
+  line-height: 1.5;
+  color: #3b4a52;
+  text-wrap: pretty;
+}
+.dx .scta {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+}
+.dx .scta svg {
+  flex: none;
+}
+/* Pipeline chips: coming-soon systems under pillars.pipelineLabel; one description panel per line */
+.dx .pipe {
+  position: relative;
+}
+.dx .plbl {
+  margin: 0 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #3b4a52;
+}
+.dx .pdash {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1.5px dashed #3b4a52;
+}
+.dx .pul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dx .cli {
+  display: flex;
+  min-width: 0;
+}
+.dx button.chip {
+  display: inline-flex;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #1b2329;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.3;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.dx .csf {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 12px 0 14px;
+  border-radius: 999px;
+}
+.dx .cn {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dx .chev {
+  flex: none;
+}
+/* Signed in only: a chip's details link (/coming-soon?system=<name>), a 44px target right after it */
+.dx .clnk {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -2px;
+  border-radius: 999px;
+}
+.dx .clk {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.5);
+  transition:
+    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 0.2s;
+}
+.dx .ctip {
+  position: absolute;
+  z-index: 6;
+  box-sizing: border-box;
+  width: max-content;
+  padding: 10px 14px 12px;
+  border-radius: 16px;
+  background: #1b2329;
+  color: #ffffff;
+  font-size: 14px;
+  line-height: 1.45;
+  font-weight: 600;
+  text-align: left;
+  box-shadow: 0 14px 30px -14px rgba(27, 35, 41, 0.6);
+}
+
 /* Node -> system flight light */
 .dx .fy {
   position: absolute;
@@ -1269,8 +1625,12 @@ body:has(.dx) {
   .dx .nb:hover .nd {
     transform: scale(1.3);
   }
-  .dx .chip:hover .sf {
+  .dx .chip:hover .sf,
+  .dx .clnk:hover .clk {
     background: #ffffff;
+  }
+  .dx .clnk:hover .clk {
+    transform: translateX(2px);
   }
   .dx .navl:hover {
     color: #ffffff !important;
@@ -1605,7 +1965,8 @@ body:has(.dx) {
   transition: none !important;
 }
 .dx.rm .sf,
-.dx.rm .pa {
+.dx.rm .pa,
+.dx.rm .clk {
   transform: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1615,7 +1976,8 @@ body:has(.dx) {
     transition: none !important;
   }
   .dx .sf,
-  .dx .pa {
+  .dx .pa,
+  .dx .clk {
     transform: none !important;
   }
 }

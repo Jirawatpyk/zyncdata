@@ -6,13 +6,13 @@ import Footer from '@/components/layouts/Footer'
 import { createMockLandingPageContent, createMockContactContent } from '@/lib/test-utils/mock-factories'
 
 const mockGetLandingPageContent = vi.fn()
-const mockGetCurrentUser = vi.fn()
+const mockGetLandingViewer = vi.fn()
 
 vi.mock('@/lib/content/queries', () => ({
   getLandingPageContent: () => mockGetLandingPageContent(),
 }))
 vi.mock('@/lib/auth/queries', () => ({
-  getCurrentUser: () => mockGetCurrentUser(),
+  getLandingViewer: () => mockGetLandingViewer(),
 }))
 
 function childrenOf(el: JSX.Element): JSX.Element[] {
@@ -35,7 +35,7 @@ beforeEach(() => {
   mockGetLandingPageContent.mockResolvedValue(
     createMockLandingPageContent({ contact: createMockContactContent({ privacyUrl: 'https://dxt.example/privacy' }) }),
   )
-  mockGetCurrentUser.mockResolvedValue(null)
+  mockGetLandingViewer.mockResolvedValue(null)
 })
 
 describe('PublicLayout', () => {
@@ -58,7 +58,7 @@ describe('PublicLayout', () => {
   it('fetches content and the user once each', async () => {
     await renderLayout()
     expect(mockGetLandingPageContent).toHaveBeenCalledTimes(1)
-    expect(mockGetCurrentUser).toHaveBeenCalledTimes(1)
+    expect(mockGetLandingViewer).toHaveBeenCalledTimes(1)
   })
 
   it('signed out: header is signed out and the footer has no Dashboard link', async () => {
@@ -75,7 +75,7 @@ describe('PublicLayout', () => {
     ['bogus', false],
     [undefined, false],
   ])('signed in with role %s: Dashboard link %s', async (role, expected) => {
-    mockGetCurrentUser.mockResolvedValue({ id: 'u1', app_metadata: role ? { role } : {} })
+    mockGetLandingViewer.mockResolvedValue({ id: 'u1', app_metadata: role ? { role } : {} })
     const { header, footer } = await renderLayout()
     expect(header.props.isAuthenticated).toBe(true)
     expect(footer.props.showAdminLink).toBe(expected)

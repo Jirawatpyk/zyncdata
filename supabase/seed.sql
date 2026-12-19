@@ -113,6 +113,7 @@ INSERT INTO landing_page_content (section_name, content, metadata) VALUES
     "emptyLink": "Talk to DxT",
     "openAria": "{name}, {status}. Open: {desc} (opens in a new tab)",
     "signInAria": "{name}, {status}. Sign in to open: {desc}",
+    "soonAria": "{name}, {status}. See details",
     "newTab": "(opens in a new tab)",
     "status": {
       "online": "Online",

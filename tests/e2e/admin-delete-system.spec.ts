@@ -207,7 +207,7 @@ test.describe('Delete System Flow', () => {
       await adminPage.reload()
 
       // The deleted system should NOT appear on the public page
-      await expect(adminPage.getByText(system.name)).not.toBeVisible({ timeout: 10000 })
+      await expect(adminPage.locator('#systems').getByText(system.name, { exact: true })).not.toBeVisible({ timeout: 10000 })
     })
 
     test('[P1] should recover deleted system via Edit (AC #5)', async ({
@@ -265,7 +265,7 @@ test.describe('Delete System Flow', () => {
 
       // Step 5: Verify system reappears on public landing page
       await adminPage.goto('/')
-      await expect(adminPage.getByText(system.name)).toBeVisible({ timeout: 5000 })
+      await expect(adminPage.locator('#systems').getByText(system.name, { exact: true })).toBeVisible({ timeout: 5000 })
     })
   })
 })

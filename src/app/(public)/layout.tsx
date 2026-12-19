@@ -1,7 +1,7 @@
 import Header from '@/components/layouts/Header'
 import Footer from '@/components/layouts/Footer'
 import { getLandingPageContent } from '@/lib/content/queries'
-import { getCurrentUser } from '@/lib/auth/queries'
+import { getLandingViewer } from '@/lib/auth/queries'
 import { hasMinimumRole, type Role } from '@/lib/auth/guard'
 import { getThemeCssVars, getThemeFontVar } from '@/lib/content/theme-provider'
 import './landing.css'
@@ -11,8 +11,9 @@ export default async function PublicLayout({
 }: Readonly<{
   children: React.ReactNode
 }>) {
-  // Both are React.cache()d, so page.tsx reuses these results within the same request
-  const [content, user] = await Promise.all([getLandingPageContent(), getCurrentUser()])
+  // Both are React.cache()d, so page.tsx reuses these results within the same request. The viewer
+  // is null until sign-in is complete (MFA included), so an aal1 session gets the signed-out shell.
+  const [content, user] = await Promise.all([getLandingPageContent(), getLandingViewer()])
   const cssVars = getThemeCssVars(content.theme)
   const fontVar = getThemeFontVar(content.theme)
   const isAuthenticated = !!user
