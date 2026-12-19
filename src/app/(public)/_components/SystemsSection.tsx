@@ -1,10 +1,11 @@
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import type { ColorScheme, PillarsContent, SystemsContent } from '@/lib/validations/content'
 import type { LandingSystem } from '@/lib/systems/landing'
 import { fillTemplate } from '@/lib/content/fill-template'
 import { cn } from '@/lib/utils'
 import LogoFallback from './LogoFallback'
 import PipelineChips from './PipelineChips'
+import ScrollMotion from './ScrollMotion'
 import StatusLine from './StatusLine'
 import { CLOSING_SECTION_ID, SYSTEMS_HEADING_ID, SYSTEMS_SECTION_ID, systemAnchorId } from './landing-ids'
 import { statusAria, statusText, statusWord, type StatusCopy } from './system-status'
@@ -36,6 +37,9 @@ export interface SystemsSectionProps {
 export function signInHref(anchorId: string): string {
   return `${SIGN_IN}?next=${encodeURIComponent(`/#${anchorId}`)}`
 }
+
+/** The gateway rail's two sides: left in the primary, right in the accent (the hero arc's legs) */
+const SIDES = ['l', 'r'] as const
 
 /** A card that acts (opens the system, or signs in to it): online or status unknown */
 const canOpen = (s: LandingSystem) => s.status === 'online' || s.status === null
@@ -247,6 +251,12 @@ export default function SystemsSection({
     const url = p?.url && /^https:\/\//i.test(p.url) ? p.url : null
     return (
       <div key={slug} id={`sys-${slug}`} className="row">
+        {/* Rail nodes beside this business line, level with its icon; lit as the rail reaches them */}
+        {SIDES.map((x) => (
+          <span key={x} aria-hidden="true" className={`rn rs-${x}`}>
+            <i />
+          </span>
+        ))}
         <div className="rcol">
           <div className="rhd">
             {p && <PillarIcon icon={p.icon} />}
@@ -302,7 +312,18 @@ export default function SystemsSection({
   return (
     <section id={SYSTEMS_SECTION_ID} className="light sp sys" aria-labelledby={SYSTEMS_HEADING_ID}>
       <div aria-hidden="true" className="sysdots" />
+      {/* Gateway rail: the hero arc's legs end in a rounded stub here and continue as thin rails in the
+          gutters (x: CSS twins of the arc geometry). ScrollMotion grows them with the scroll and lights
+          each row's node; without script or with reduced motion they are drawn complete. */}
+      {SIDES.map((x) => (
+        <Fragment key={x}>
+          <span aria-hidden="true" className={`rail rs-${x}`} />
+          <span aria-hidden="true" className={`rh rs-${x}`} />
+          <span aria-hidden="true" className={`rstub rs-${x}`} />
+        </Fragment>
+      ))}
       <LogoFallback scopeId={SYSTEMS_SECTION_ID} />
+      <ScrollMotion />
       <div className="sec swrap">
         <h2 id={SYSTEMS_HEADING_ID} className="sysh">
           {copy.heading}

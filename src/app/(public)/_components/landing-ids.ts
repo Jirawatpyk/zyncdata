@@ -5,6 +5,8 @@ export const CLOSING_HEADING_ID = 'contact-h'
 /** The hero form's heading ('contact.form.heading') */
 export const HERO_FORM_HEADING_ID = 'talk'
 
+/** The hero section (#top): the arc and its legs */
+export const HERO_SECTION_ID = 'top'
 /** The hero's H1 (names the #top section) */
 export const HERO_TITLE_ID = 'hero-title'
 /** The signed-in "Your systems" panel heading */

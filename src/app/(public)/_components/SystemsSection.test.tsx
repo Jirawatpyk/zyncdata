@@ -196,6 +196,31 @@ describe('SystemsSection', () => {
     expect(voca.querySelector('.lg-tile')).toHaveTextContent('V')
   })
 
+  it('gateway rail, server-rendered complete: two rails, tip lights and leg stubs, two nodes per row, nothing armed', () => {
+    const html = renderToStaticMarkup(<SystemsSection {...props()} />)
+    const { container } = renderSection()
+    const sys = container.querySelector('#systems')!
+    for (const side of ['l', 'r']) {
+      for (const k of ['rail', 'rh', 'rstub']) {
+        const el = sys.querySelectorAll(`:scope > .${k}.rs-${side}`)
+        expect(el).toHaveLength(1)
+        expect(el[0]).toHaveAttribute('aria-hidden', 'true')
+      }
+    }
+    const rows = sys.querySelectorAll('.row')
+    for (const row of Array.from(rows)) {
+      const nodes = row.querySelectorAll(':scope > span.rn')
+      expect(Array.from(nodes).map((n) => n.className)).toEqual(['rn rs-l', 'rn rs-r'])
+      expect(nodes[0]).toHaveAttribute('aria-hidden', 'true')
+      expect(nodes[0].querySelector('i')).not.toBeNull()
+      // the reveal hides only the row's divs (.rv0 > div), never its rail nodes
+      expect(Array.from(row.children).filter((c) => c.tagName === 'DIV').map((c) => c.className)).toEqual(['rcol', 'rbody'])
+    }
+    // the finished look: no mode, no armed rows, no inline transforms
+    expect(html).not.toMatch(/\brv0\b|\brl\b|\brj\b|nostub|transform/)
+    expect(sys.querySelectorAll('.row').length).toBeGreaterThan(0)
+  })
+
   describe('signed out', () => {
     it('online and unknown cards link to sign-in with ?next= back to the card', () => {
       renderSection()

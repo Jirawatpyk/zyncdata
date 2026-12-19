@@ -633,6 +633,83 @@ body:has(.dx) {
 
 /* ── Systems rail (scroll motion) ──────────────────────────────────────── */
 
+/* Rail geometry: CSS twins of the hero arc (arcLayout in arc-geometry.ts: stroke sw, radius R, legs
+   at x = W/2 - R) and of the comp's rail maths (renderVals `rail`). #systems is an inline-size
+   container, so 100cqw is the page width the hero arc uses too (scrollbar excluded) and the legs,
+   the stubs and the rails agree at every width, before and without JS.
+   The rail sits on the leg's centre line where that clears the content (cL, the content's left
+   edge) by 16px, else it is pulled in towards the edge (still inside the leg's stub); phones have no
+   legs, so the rails sit 10px in. A node's centre is level with the row icon's (64px). */
+.dx .sys {
+  container-type: inline-size;
+  --W: max(320px, 100cqw);
+  --sw: round(clamp(16px, var(--W) * 0.021, 30px), 1px);
+  --R: min(680px, var(--W) * 0.46);
+  --lx: calc(var(--W) / 2 - var(--R));
+  --cl: calc(max(0px, (var(--W) - 1328px) / 2) + 56px);
+  --rx: max(8px, min(var(--lx), var(--cl) - 16px));
+  --rw: 3px;
+  --nd: 15px;
+}
+.dx .rs-l {
+  --rc0: var(--p);
+  --rc: color-mix(in srgb, var(--p) 72%, #1b2329);
+}
+.dx .rs-r {
+  --rc0: var(--a);
+  --rc: color-mix(in srgb, var(--a) 52%, #1b2329);
+}
+.dx .rail {
+  width: var(--rw);
+}
+.dx .rail.rs-l {
+  left: calc(var(--rx) - var(--rw) / 2);
+}
+.dx .rail.rs-r {
+  right: calc(var(--rx) - var(--rw) / 2);
+}
+.dx .rh,
+.dx .rn {
+  z-index: 1;
+}
+.dx .rh.rs-l {
+  left: var(--rx);
+}
+.dx .rh.rs-r {
+  right: var(--rx);
+}
+/* The leg's rounded end, just below the hero (hidden by ScrollMotion when the hero is shorter than
+   the arch, so its legs never reach here) */
+.dx .rstub {
+  position: absolute;
+  top: 0;
+  width: var(--sw);
+  height: calc(var(--sw) / 2);
+  border-radius: 0 0 calc(var(--sw) / 2) calc(var(--sw) / 2);
+}
+.dx .rstub.rs-l {
+  left: calc(var(--lx) - var(--sw) / 2);
+  background: var(--p);
+}
+.dx .rstub.rs-r {
+  right: calc(var(--lx) - var(--sw) / 2);
+  background: var(--a);
+}
+.dx .nostub .rstub {
+  display: none;
+}
+.dx .rn {
+  top: calc(64px - var(--nd) / 2);
+  width: var(--nd);
+  height: var(--nd);
+}
+.dx .rn.rs-l {
+  left: calc(var(--rx) - var(--cl) - var(--nd) / 2);
+}
+.dx .rn.rs-r {
+  right: calc(var(--rx) - var(--cl) - var(--nd) / 2);
+}
+
 .dx .rail,
 .dx .rh {
   position: absolute;
@@ -716,6 +793,30 @@ body:has(.dx) {
     animation: dx-lit linear both;
     animation-timeline: --rn;
     animation-range: cover 35vh cover calc(35vh + 32px);
+  }
+  /* The same from first paint wherever scripts run and motion is allowed, so the server-complete
+     rail does not collapse to its scroll-linked start when ScrollMotion adds .rl at hydration. With
+     no JS or reduced motion it stays complete; .rl above covers browsers without the scripting
+     media feature. */
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    .dx:not(.rm) #systems .rail,
+    .dx:not(.rm) #systems .rh {
+      animation: dx-rail linear both;
+      animation-timeline: --sys;
+      animation-range: cover 35vh cover calc(100% - 65vh);
+    }
+    .dx:not(.rm) #systems .rh {
+      animation-name: dx-rh;
+      opacity: 1;
+    }
+    .dx:not(.rm) #systems .rn {
+      view-timeline: --rn block;
+    }
+    .dx:not(.rm) #systems .rn i {
+      animation: dx-lit linear both;
+      animation-timeline: --rn;
+      animation-range: cover 35vh cover calc(35vh + 32px);
+    }
   }
 }
 
@@ -1851,6 +1952,34 @@ body:has(.dx) {
 }
 
 /* ── Hero bands (the arc island's isPhoneLayout and width bands) ────────── */
+
+/* The rail's twins follow the same bands: below 1280 the legs sit half a stroke in; the section's
+   side padding is 56 / 24 (< 1024) / 20 (< 640); phones: no legs, rails 10px in, thinner */
+@media (max-width: 1279px) {
+  .dx .sys {
+    --R: min(680px, var(--W) * 0.5 - var(--sw) / 2);
+  }
+}
+@media (max-width: 1023px) {
+  .dx .sys {
+    --cl: 24px;
+  }
+}
+@media (max-width: 639px) {
+  .dx .sys {
+    --cl: 20px;
+  }
+}
+@media (max-width: 767px), (max-height: 499px) and (max-width: 1279px) {
+  .dx .sys {
+    --rx: 10px;
+    --rw: 2px;
+    --nd: 11px;
+  }
+  .dx .rstub {
+    display: none;
+  }
+}
 
 @media (min-width: 1280px) {
   .dx .arcb-d {

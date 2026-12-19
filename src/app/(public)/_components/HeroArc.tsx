@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 import { fillTemplateSentences } from '@/lib/content/fill-template'
 import { arcLayout, firstStop, labelLayout, nodeFace, rovingTarget, timeAt, type ArcFrame, type ArcLayout } from './arc-geometry'
 import { CONTACT_SENT_EVENT, isPhoneLayout, prefersReducedMotion, runLight, type ContactSentDetail } from './motion'
-import { HERO_TITLE_ID, SYSTEMS_SECTION_ID, systemAnchorId } from './landing-ids'
+import { HERO_SECTION_ID, HERO_TITLE_ID, SYSTEMS_SECTION_ID, systemAnchorId } from './landing-ids'
 import { statusAria, statusText, statusWord, type ShownStatus, type StatusCopy } from './system-status'
 
 /** What the arc may know about a system: never its URL or logo */
@@ -181,6 +181,7 @@ export default function HeroArc({ systems, copy, renderedAt, children }: HeroArc
   const held = useCallback(() => {
     const a = document.activeElement
     const m = mo.current
+    // '#top' is HERO_SECTION_ID (landing-ids.ts)
     return document.hidden || !m.vis || m.hov || !!(a && a.closest && a.closest('#top form, #top .nb'))
   }, [])
 
@@ -711,7 +712,7 @@ export default function HeroArc({ systems, copy, renderedAt, children }: HeroArc
 
   return (
     <>
-      <section id="top" ref={sectionRef} aria-labelledby={HERO_TITLE_ID} className="htop">
+      <section id={HERO_SECTION_ID} ref={sectionRef} aria-labelledby={HERO_TITLE_ID} className="htop">
         {/* Halftone field: drifts up to 8px against a mouse pointer; bleeds 12px past the edges so the drift never shows a seam */}
         <div ref={dotRef} aria-hidden="true" className="hdots" />
         {/* One keyed list in both states, so the active band's layer survives hydration and updates in place */}

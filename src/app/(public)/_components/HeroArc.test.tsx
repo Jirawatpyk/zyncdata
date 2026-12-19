@@ -190,6 +190,34 @@ describe('HeroArc', () => {
     raf.mockRestore()
   })
 
+  it('with motion, focus is on the card before the light flies (so ScrollMotion reveals an armed row first)', () => {
+    const frames: FrameRequestCallback[] = []
+    const focusAt: (Element | null)[] = []
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      frames.push(cb)
+      focusAt.push(document.activeElement)
+      return frames.length
+    })
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+    renderArc()
+    const card = document.createElement('div')
+    card.id = 'sy-a2'
+    card.tabIndex = -1
+    document.getElementById('systems')!.appendChild(card)
+    frames.length = 0
+    focusAt.length = 0
+    fireEvent.click(nodes()[1])
+    // pick waits a frame; then the flight requests its first frame
+    expect(frames).toHaveLength(1)
+    act(() => frames.shift()!(0))
+    expect(frames).toHaveLength(1)
+    expect(focusAt[1]).toBe(card)
+    // the flight, not the reduced-motion jump: the highlight waits for the landing
+    expect(scroll).not.toHaveBeenCalled()
+    expect(card).not.toHaveClass('hl')
+    raf.mockRestore()
+  })
+
   describe('light runs (Web Animations)', () => {
     let animate: ReturnType<typeof vi.fn>
     beforeEach(() => {
