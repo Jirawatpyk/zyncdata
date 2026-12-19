@@ -1,0 +1,138 @@
+'use server'
+
+import 'server-only'
+import { after } from 'next/server'
+import { headers } from 'next/headers'
+import {
+  contactMessageSchema,
+  CONTACT_HONEYPOT_FIELD,
+  type ContactField,
+  type ContactFieldErrorKey,
+} from '@/lib/validations/contact'
+import { getContactRatelimit } from '@/lib/ratelimit/contact'
+import { safeLimit } from '@/lib/ratelimit/safe-limit'
+import { createContactMessage } from '@/lib/contact/mutations'
+import {
+  sendContactNotification,
+  type ContactNotificationPayload,
+} from '@/lib/notifications/contact'
+
+export type ContactFieldErrors = Partial<Record<ContactField, ContactFieldErrorKey>>
+
+export type ContactValues = Record<ContactField, string>
+
+/**
+ * Flat state for `useActionState`.
+ * - `fieldErrors` holds error KEYS; the client maps them to CMS copy.
+ * - `values` echoes what was sent, so the form can refill its fields (React
+ *   resets a form after an action) and the sent card can say "Thanks, {name}".
+ *   It never holds the honeypot or the IP address.
+ */
+export type ContactState = {
+  status: 'idle' | 'success' | 'invalid' | 'rateLimited' | 'error'
+  fieldErrors?: ContactFieldErrors
+  values?: ContactValues
+}
+
+const FIELDS: ContactField[] = ['name', 'email', 'message']
+
+/** FormData values are string | File | null: anything but a string reads as empty */
+function readString(formData: FormData, key: string): string {
+  const value = formData.get(key)
+  return typeof value === 'string' ? value : ''
+}
+
+function isContactField(key: PropertyKey | undefined): key is ContactField {
+  return typeof key === 'string' && (FIELDS as string[]).includes(key)
+}
+
+function trimValues(values: ContactValues): ContactValues {
+  return {
+    name: values.name.trim(),
+    email: values.email.trim(),
+    message: values.message.trim(),
+  }
+}
+
+/** Send the admin email after the response, so a slow or failing email never affects the visitor */
+function notifyLater(payload: ContactNotificationPayload): void {
+  const send = () => sendContactNotification(payload).catch(() => { /* logged inside */ })
+  try {
+    after(send)
+  } catch {
+    // after() is only unavailable outside a request scope; send without waiting
+    void send()
+  }
+}
+
+export async function submitContactAction(
+  _prevState: ContactState,
+  formData: FormData,
+): Promise<ContactState> {
+  const values: ContactValues = {
+    name: readString(formData, 'name'),
+    email: readString(formData, 'email'),
+    message: readString(formData, 'message'),
+  }
+
+  // 1. Rate limit by IP (fails open when the limiter backend is down)
+  const headerStore = await headers()
+  const ipAddress = headerStore.get('x-forwarded-for')?.split(',')[0]?.trim() || null
+  const userAgent = headerStore.get('user-agent') || null
+  const { success: allowed } = await safeLimit(getContactRatelimit, ipAddress ?? '127.0.0.1')
+  if (!allowed) {
+    return { status: 'rateLimited', values }
+  }
+
+  // 2. Validate
+  const parsed = contactMessageSchema.safeParse({
+    ...values,
+    [CONTACT_HONEYPOT_FIELD]: readString(formData, CONTACT_HONEYPOT_FIELD),
+    source: readString(formData, 'source'),
+  })
+
+  if (!parsed.success) {
+    const { issues } = parsed.error
+
+    // 3. Honeypot: a bot filled the hidden field. Report success, store and send nothing.
+    if (issues.some((issue) => issue.path[0] === CONTACT_HONEYPOT_FIELD)) {
+      return { status: 'success', values: trimValues(values) }
+    }
+
+    const fieldErrors: ContactFieldErrors = {}
+    for (const issue of issues) {
+      const field = issue.path[0]
+      // Checks run in order, so the first issue per field is the one to show
+      if (isContactField(field) && !fieldErrors[field]) {
+        fieldErrors[field] = issue.message as ContactFieldErrorKey
+      }
+    }
+
+    if (Object.keys(fieldErrors).length > 0) {
+      return { status: 'invalid', fieldErrors, values }
+    }
+
+    // Only `source` failed: the form itself is broken, nothing the visitor can fix
+    console.error('[contact] Rejected message with an invalid source')
+    return { status: 'error', values }
+  }
+
+  const { name, email, message, source } = parsed.data
+
+  // 4. Store
+  try {
+    await createContactMessage({ name, email, message, source, ipAddress, userAgent })
+  } catch (err) {
+    // Supabase errors are plain objects with a message, not Error instances
+    const reason = typeof err === 'object' && err !== null && 'message' in err
+      ? String(err.message)
+      : 'Unknown error'
+    console.error('[contact] Failed to store message:', reason)
+    return { status: 'error', values }
+  }
+
+  // 5. Email the admins, fire-and-forget: a failure here does not change success
+  notifyLater({ name, email, message, source })
+
+  return { status: 'success', values: { name, email, message } }
+}

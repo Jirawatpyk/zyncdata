@@ -24,7 +24,8 @@ interface NotificationSettings {
   notifyOnRecovery: boolean
 }
 
-function escapeHtml(text: string): string {
+/** Escape text for safe interpolation into an HTML email body */
+export function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -33,7 +34,7 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;')
 }
 
-const FROM_ADDRESS = process.env.NODE_ENV === 'production'
+export const FROM_ADDRESS = process.env.NODE_ENV === 'production'
   ? 'notifications@zyncdata.app'
   : 'onboarding@resend.dev'
 
@@ -41,7 +42,8 @@ const DASHBOARD_URL = process.env.NEXT_PUBLIC_SITE_URL
   ? `${process.env.NEXT_PUBLIC_SITE_URL}/admin/analytics`
   : 'https://zyncdata.app/admin/analytics'
 
-function createResendClient(): Resend | null {
+/** A Resend client, or null (logged) when RESEND_API_KEY is not configured */
+export function createResendClient(): Resend | null {
   const apiKey = process.env.RESEND_API_KEY
   if (!apiKey) {
     console.info('[notifications] RESEND_API_KEY not configured, skipping email')
