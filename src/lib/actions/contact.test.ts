@@ -11,8 +11,11 @@ const mockAfter = vi.fn()
 
 vi.mock('server-only', () => ({}))
 
+const mockFallbackLimit = vi.fn()
+
 vi.mock('@/lib/ratelimit/contact', () => ({
   getContactRatelimit: () => mockGetContactRatelimit(),
+  contactFallbackLimiter: { limit: (id: string) => mockFallbackLimit(id), reset: () => {} },
 }))
 
 vi.mock('next/headers', () => ({
@@ -35,7 +38,7 @@ type Fields = {
   name?: string
   email?: string
   message?: string
-  company?: string
+  dx_hp_7f3?: string
   source?: string
 }
 
@@ -43,7 +46,7 @@ const validFields: Required<Fields> = {
   name: 'Somchai',
   email: 'somchai@example.com',
   message: 'We need access for our finance team.',
-  company: '',
+  dx_hp_7f3: '',
   source: 'hero',
 }
 
@@ -71,12 +74,14 @@ beforeEach(() => {
   )
   mockGetContactRatelimit.mockReturnValue({ limit: mockLimit })
   mockLimit.mockResolvedValue({ success: true })
+  mockFallbackLimit.mockReturnValue(true)
   mockCreateContactMessage.mockResolvedValue({ id: 'msg-1' })
   mockSendContactNotification.mockResolvedValue(undefined)
   mockAfter.mockImplementation((task: () => unknown) => {
     afterTasks.push(task)
   })
   vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 
 afterEach(() => {
@@ -118,31 +123,57 @@ describe('submitContactAction', () => {
       expect(mockLimit).toHaveBeenCalledWith('127.0.0.1')
     })
 
-    it('checks the rate limit before validating', async () => {
-      mockLimit.mockResolvedValue({ success: false })
+    it('prefers x-real-ip over x-forwarded-for', async () => {
+      mockHeaders.mockResolvedValue(new Headers({ 'x-real-ip': '9.9.9.9', 'x-forwarded-for': '10.0.0.1' }))
 
-      const result = await submitContactAction(initialState, buildFormData({ email: 'bad' }))
+      await submitContactAction(initialState, buildFormData())
 
-      expect(result.status).toBe('rateLimited')
-      expect(result.fieldErrors).toBeUndefined()
+      expect(mockLimit).toHaveBeenCalledWith('9.9.9.9')
+      expect(mockCreateContactMessage).toHaveBeenCalledWith(expect.objectContaining({ ipAddress: '9.9.9.9' }))
     })
 
-    it('fails open when the rate-limit backend is unavailable', async () => {
+    it('validates before counting: an invalid message costs no rate-limit budget', async () => {
+      const result = await submitContactAction(initialState, buildFormData({ email: 'bad' }))
+
+      expect(result.status).toBe('invalid')
+      expect(mockLimit).not.toHaveBeenCalled()
+    })
+
+    it('a honeypot hit costs no rate-limit budget either', async () => {
+      await submitContactAction(initialState, buildFormData({ dx_hp_7f3: 'spam' }))
+
+      expect(mockLimit).not.toHaveBeenCalled()
+    })
+
+    it('uses the in-process fallback when the rate-limit backend is unavailable', async () => {
       mockLimit.mockRejectedValue(new Error('ENOTFOUND upstash'))
 
       const result = await submitContactAction(initialState, buildFormData())
 
+      expect(mockFallbackLimit).toHaveBeenCalledWith('1.2.3.4')
       expect(result.status).toBe('success')
       expect(mockCreateContactMessage).toHaveBeenCalled()
     })
 
-    it('fails open when the limiter cannot be constructed', async () => {
+    it('does not fail open: the fallback refusing means rateLimited', async () => {
+      mockLimit.mockRejectedValue(new Error('ENOTFOUND upstash'))
+      mockFallbackLimit.mockReturnValue(false)
+
+      const result = await submitContactAction(initialState, buildFormData())
+
+      expect(result.status).toBe('rateLimited')
+      expect(mockCreateContactMessage).not.toHaveBeenCalled()
+      expect(mockAfter).not.toHaveBeenCalled()
+    })
+
+    it('uses the fallback when the limiter cannot be constructed', async () => {
       mockGetContactRatelimit.mockImplementation(() => {
         throw new Error('Missing UPSTASH_REDIS_REST_URL')
       })
 
       const result = await submitContactAction(initialState, buildFormData())
 
+      expect(mockFallbackLimit).toHaveBeenCalled()
       expect(result.status).toBe('success')
     })
   })
@@ -295,10 +326,10 @@ describe('submitContactAction', () => {
   })
 
   describe('honeypot', () => {
-    it('reports success without storing or emailing when company is filled in', async () => {
+    it('reports success without storing or emailing when the honeypot is filled in', async () => {
       const result = await submitContactAction(
         initialState,
-        buildFormData({ company: 'Acme Corp' }),
+        buildFormData({ dx_hp_7f3: 'Acme Corp' }),
       )
 
       expect(result).toEqual({
@@ -317,7 +348,7 @@ describe('submitContactAction', () => {
     it('reports success even when the bot also sent invalid fields', async () => {
       const result = await submitContactAction(
         initialState,
-        buildFormData({ company: 'spam', email: 'nope', message: '' }),
+        buildFormData({ dx_hp_7f3: 'spam', email: 'nope', message: '' }),
       )
 
       expect(result.status).toBe('success')
@@ -326,14 +357,33 @@ describe('submitContactAction', () => {
     })
 
     it('returns the same shape as a real success', async () => {
-      const bot = await submitContactAction(initialState, buildFormData({ company: 'spam' }))
+      const bot = await submitContactAction(initialState, buildFormData({ dx_hp_7f3: 'spam' }))
       const human = await submitContactAction(initialState, buildFormData())
 
       expect(bot).toEqual(human)
     })
 
+    it('logs the drop without the visitor details', async () => {
+      await submitContactAction(initialState, buildFormData({ dx_hp_7f3: 'spam' }))
+
+      expect(console.warn).toHaveBeenCalledTimes(1)
+      const logged = JSON.stringify((console.warn as unknown as { mock: { calls: unknown[] } }).mock.calls)
+      expect(logged).not.toContain('Somchai')
+      expect(logged).not.toContain('somchai@example.com')
+    })
+
+    it('a value in the old `company` field name is not a honeypot hit any more', async () => {
+      const fd = buildFormData()
+      fd.set('company', 'Acme Corp')
+
+      const result = await submitContactAction(initialState, fd)
+
+      expect(result.status).toBe('success')
+      expect(mockCreateContactMessage).toHaveBeenCalled()
+    })
+
     it('never echoes the honeypot value', async () => {
-      const result = await submitContactAction(initialState, buildFormData({ company: 'spam' }))
+      const result = await submitContactAction(initialState, buildFormData({ dx_hp_7f3: 'spam' }))
 
       expect(JSON.stringify(result)).not.toContain('spam')
     })
@@ -359,6 +409,16 @@ describe('submitContactAction', () => {
         ipAddress: '1.2.3.4',
         userAgent: 'TestAgent',
       })
+    })
+
+    it('caps the stored user agent (512) and IP (64)', async () => {
+      mockHeaders.mockResolvedValue(new Headers({ 'x-forwarded-for': '1'.repeat(100), 'user-agent': 'U'.repeat(2000) }))
+
+      await submitContactAction(initialState, buildFormData())
+
+      const [row] = mockCreateContactMessage.mock.calls[0] as [{ ipAddress: string; userAgent: string }]
+      expect(row.ipAddress).toHaveLength(64)
+      expect(row.userAgent).toHaveLength(512)
     })
 
     it('stores null IP and user agent when the headers are absent', async () => {

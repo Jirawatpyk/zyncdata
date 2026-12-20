@@ -6,6 +6,7 @@ import type { ContactField, ContactSource } from '@/lib/validations/contact'
 import { CONTACT_HONEYPOT_FIELD, CONTACT_LIMITS } from '@/lib/validations/contact-limits'
 import type { ContactContent } from '@/lib/validations/content'
 import { fillTemplate, fillTemplateSentences } from '@/lib/content/fill-template'
+import { safeLinkHref } from '@/lib/content/safe-link'
 import {
   checkContactField,
   checkContactFields,
@@ -228,7 +229,9 @@ export default function ContactForm({ source, idPrefix, variant, copy, className
     ? fillTemplateSentences(form.sentBody, { email: sentEmail, replyTime: copy.replyTime })
     : fillTemplateSentences(form.sentBodyNoEmail, { replyTime: copy.replyTime })
   const replyNote = fillTemplateSentences(form.replyNote, { replyTime: copy.replyTime })
-  const showPrivacy = copy.privacyUrl.trim() !== '' && form.privacyLinkText.trim() !== ''
+  // The CMS link rule, as in the footer: the stored value is https-only, this is the backstop
+  const privacyHref = safeLinkHref(copy.privacyUrl)
+  const showPrivacy = privacyHref !== null && form.privacyLinkText.trim() !== ''
 
   const contactEmail = copy.contactEmail?.trim() ?? ''
   const contactHref = contactEmail.indexOf('@') > 0 ? `mailto:${contactEmail}` : '#contact'
@@ -302,9 +305,23 @@ export default function ContactForm({ source, idPrefix, variant, copy, className
   const hidden = (
     <>
       <input type="hidden" name="source" value={source} />
-      {/* Honeypot: hidden from people and assistive tech, so only bots fill it in */}
-      <div className="sr" aria-hidden="true">
-        <input type="text" name={CONTACT_HONEYPOT_FIELD} tabIndex={-1} autoComplete="off" defaultValue="" />
+      {/*
+        Honeypot: only bots fill it in. `hidden` (display:none) keeps it out of autofill, which
+        skips undisplayed fields, and out of assistive tech; a non-profile autocomplete token and
+        the password-manager ignore flags guard it further.
+      */}
+      <div hidden>
+        <input
+          type="text"
+          name={CONTACT_HONEYPOT_FIELD}
+          tabIndex={-1}
+          autoComplete="new-password"
+          data-1p-ignore=""
+          data-lpignore="true"
+          data-bwignore=""
+          data-form-type="other"
+          defaultValue=""
+        />
       </div>
     </>
   )
@@ -313,7 +330,7 @@ export default function ContactForm({ source, idPrefix, variant, copy, className
   const privacySpan = showPrivacy ? (
     <span>
       {form.privacyLead}{' '}
-      <a className="lnk fnl" href={copy.privacyUrl}>
+      <a className="lnk fnl" href={privacyHref ?? undefined}>
         {form.privacyLinkText}
       </a>
     </span>

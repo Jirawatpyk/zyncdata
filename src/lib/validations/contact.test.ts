@@ -8,13 +8,13 @@ import {
   stripControlChars,
   type ContactMessageInput,
 } from './contact'
-import { CONTACT_LIMITS } from './contact-limits'
+import { CONTACT_HONEYPOT_FIELD, CONTACT_LIMITS } from './contact-limits'
 
 const valid: ContactMessageInput = {
   name: 'Somchai',
   email: 'somchai@example.com',
   message: 'We need access for our finance team.',
-  company: '',
+  dx_hp_7f3: '',
   source: 'hero',
 }
 
@@ -48,8 +48,8 @@ describe('contactMessageSchema', () => {
   })
 
   it('defaults a missing honeypot to an empty string', () => {
-    const result = contactMessageSchema.parse({ ...valid, company: undefined })
-    expect(result.company).toBe('')
+    const result = contactMessageSchema.parse({ ...valid, dx_hp_7f3: undefined })
+    expect(result.dx_hp_7f3).toBe('')
   })
 
   describe('name', () => {
@@ -120,8 +120,12 @@ describe('contactMessageSchema', () => {
   })
 
   describe('honeypot', () => {
-    it('rejects a filled-in company field', () => {
-      expect(firstIssue({ ...valid, company: 'Acme Corp' }, 'company')).toBe('honeypot')
+    it('rejects a filled-in honeypot field', () => {
+      expect(firstIssue({ ...valid, dx_hp_7f3: 'x' }, 'dx_hp_7f3')).toBe('honeypot')
+    })
+
+    it('is not named like a field autofill or a password manager fills in', () => {
+      expect(CONTACT_HONEYPOT_FIELD).not.toMatch(/company|organi[sz]ation|org|website|url|fax|phone|tel|name|mail|address|zip|postal|city|country/i)
     })
   })
 

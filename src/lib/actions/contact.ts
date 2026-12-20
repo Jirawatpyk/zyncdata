@@ -10,8 +10,8 @@ import {
   type ContactFieldErrorKey,
 } from '@/lib/validations/contact'
 import { CONTACT_HONEYPOT_FIELD } from '@/lib/validations/contact-limits'
-import { getContactRatelimit } from '@/lib/ratelimit/contact'
-import { safeLimit } from '@/lib/ratelimit/safe-limit'
+import { contactFallbackLimiter, getContactRatelimit } from '@/lib/ratelimit/contact'
+import { limitWithFallback } from '@/lib/ratelimit/safe-limit'
 import { createContactMessage } from '@/lib/contact/mutations'
 import {
   sendContactNotification,
@@ -30,7 +30,7 @@ export type ContactValues = Record<ContactField, string>
  *   It never holds the honeypot or the IP address.
  *
  * Form contract: the form posts `name`, `email`, `message`, a hidden `source`
- * ('hero' | 'closing') and the hidden `company` honeypot. The initial
+ * ('hero' | 'closing') and the hidden honeypot (`CONTACT_HONEYPOT_FIELD`). The initial
  * `{ status: 'idle' }` lives in the client, since a 'use server' file can only
  * export async functions.
  */
@@ -41,6 +41,10 @@ export type ContactState = {
 }
 
 const FIELDS: ContactField[] = ['name', 'email', 'message']
+
+/** Stored request metadata is capped: headers are attacker-controlled */
+const IP_MAX = 64
+const USER_AGENT_MAX = 512
 
 /**
  * FormData values are string | File | null: anything but a string reads as empty.
@@ -65,6 +69,25 @@ function trimValues(values: ContactValues): ContactValues {
   }
 }
 
+function capped(value: string | null | undefined, max: number): string | null {
+  const trimmed = value?.trim()
+  return trimmed ? trimmed.slice(0, max) : null
+}
+
+/**
+ * The client IP: `x-real-ip` (set by the platform on Vercel) first, then the first
+ * `x-forwarded-for` entry.
+ *
+ * DEPLOYMENT REQUIREMENT: both headers are client-controlled unless a proxy in front of the app
+ * overwrites them. Vercel does (it sets `x-real-ip` and rewrites `x-forwarded-for` to the
+ * connecting address). Self-hosting this app without such a proxy lets a sender rotate the
+ * header and dodge the per-IP contact limit, so put it behind one that overwrites both.
+ */
+function clientIp(headerStore: Headers): string | null {
+  return capped(headerStore.get('x-real-ip'), IP_MAX)
+    ?? capped(headerStore.get('x-forwarded-for')?.split(',')[0], IP_MAX)
+}
+
 /** Send the admin email after the response, so a slow or failing email never affects the visitor */
 function notifyLater(payload: ContactNotificationPayload): void {
   const send = () => sendContactNotification(payload).catch(() => { /* logged inside */ })
@@ -86,16 +109,7 @@ export async function submitContactAction(
     message: readString(formData, 'message'),
   }
 
-  // 1. Rate limit by IP (fails open when the limiter backend is down)
-  const headerStore = await headers()
-  const ipAddress = headerStore.get('x-forwarded-for')?.split(',')[0]?.trim() || null
-  const userAgent = headerStore.get('user-agent') || null
-  const { success: allowed } = await safeLimit(getContactRatelimit, ipAddress ?? '127.0.0.1')
-  if (!allowed) {
-    return { status: 'rateLimited', values }
-  }
-
-  // 2. Validate
+  // 1. Validate first: a typo costs the visitor no rate-limit budget
   const parsed = contactMessageSchema.safeParse({
     ...values,
     [CONTACT_HONEYPOT_FIELD]: readString(formData, CONTACT_HONEYPOT_FIELD),
@@ -105,8 +119,10 @@ export async function submitContactAction(
   if (!parsed.success) {
     const { issues } = parsed.error
 
-    // 3. Honeypot: a bot filled the hidden field. Report success, store and send nothing.
+    // 2. Honeypot: a bot filled the hidden field. Report success, store and send nothing.
+    // Logged (without the visitor's details) so false positives can be noticed.
     if (issues.some((issue) => issue.path[0] === CONTACT_HONEYPOT_FIELD)) {
+      console.warn('[contact] Honeypot filled in: message dropped')
       return { status: 'success', values: trimValues(values) }
     }
 
@@ -126,6 +142,20 @@ export async function submitContactAction(
     // Only `source` failed: the form itself is broken, nothing the visitor can fix
     console.error('[contact] Rejected message with an invalid source')
     return { status: 'error', values }
+  }
+
+  // 3. Rate limit valid messages by IP. When Upstash is down an in-process limiter stands in,
+  // so this anonymous write-and-email endpoint never fails fully open.
+  const headerStore = await headers()
+  const ipAddress = clientIp(headerStore)
+  const userAgent = capped(headerStore.get('user-agent'), USER_AGENT_MAX)
+  const { success: allowed } = await limitWithFallback(
+    getContactRatelimit,
+    ipAddress ?? '127.0.0.1',
+    contactFallbackLimiter,
+  )
+  if (!allowed) {
+    return { status: 'rateLimited', values }
   }
 
   const { name, email, message, source } = parsed.data

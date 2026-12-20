@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { axe } from 'jest-axe'
 import type { ContactState } from '@/lib/actions/contact'
 import { CONTACT_CONTENT_DEFAULTS } from '@/lib/validations/content'
+import { CONTACT_HONEYPOT_FIELD } from '@/lib/validations/contact-limits'
 import ContactForm, { type ContactFormProps } from './ContactForm'
 
 // The real useActionState runs; only the server action is replaced
@@ -81,13 +82,19 @@ describe('ContactForm', () => {
       for (const field of [name, email, message]) expect(field).toBeRequired()
     })
 
-    it('posts a hidden source and a honeypot hidden from people and assistive tech', () => {
+    it('posts a hidden source and a honeypot that people, autofill and assistive tech skip', () => {
       const { container } = renderForm({ source: 'hero', idPrefix: 'h', variant: 'hero' })
       expect(container.querySelector('input[type=hidden][name=source]')).toHaveValue('hero')
-      const trap = container.querySelector('input[name=company]')!
+      expect(container.querySelector('input[name=company]')).toBeNull()
+      const trap = container.querySelector(`input[name=${CONTACT_HONEYPOT_FIELD}]`)!
       expect(trap).toHaveAttribute('tabindex', '-1')
-      expect(trap).toHaveAttribute('autocomplete', 'off')
-      expect(trap.closest('[aria-hidden=true]')).toHaveClass('sr')
+      // not a profile autocomplete token, and password managers are told to skip it
+      expect(trap).toHaveAttribute('autocomplete', 'new-password')
+      expect(trap).toHaveAttribute('data-1p-ignore')
+      expect(trap).toHaveAttribute('data-lpignore', 'true')
+      expect(trap).toHaveAttribute('data-bwignore')
+      // display:none (the hidden attribute), which autofill does not fill
+      expect(trap.parentElement).toHaveAttribute('hidden')
     })
 
     it('turns off browser validation bubbles (errors are drawn inline)', () => {
@@ -119,6 +126,15 @@ describe('ContactForm', () => {
       renderForm({ copy: { privacyUrl: 'https://dxt.example/privacy' } }) // link text '' (seed)
       expect(screen.queryByText(/How we use your details/)).not.toBeInTheDocument()
     })
+
+    it.each(['javascript:alert(1)', '//evil.example/privacy'])(
+      'hides the privacy line when the URL fails the CMS link rule (%s)',
+      (privacyUrl) => {
+        renderForm({ copy: { privacyUrl, form: { ...form, privacyLinkText: 'Privacy policy' } } })
+        expect(screen.queryByRole('link', { name: 'Privacy policy' })).not.toBeInTheDocument()
+        expect(screen.queryByText(/How we use your details/)).not.toBeInTheDocument()
+      },
+    )
 
     it('hides the privacy line when the URL is empty', () => {
       renderForm({ copy: { form: { ...form, privacyLinkText: 'Privacy policy' } } })
@@ -222,7 +238,7 @@ describe('ContactForm', () => {
       expect(data.get('email')).toBe('ann@example.com')
       expect(data.get('message')).toBe('We need access for our team.')
       expect(data.get('source')).toBe('closing')
-      expect(data.get('company')).toBe('')
+      expect(data.get(CONTACT_HONEYPOT_FIELD)).toBe('')
 
       await act(async () => pending.resolve({ status: 'error', values: { name: 'Ann Lee', email: 'ann@example.com', message: 'We need access for our team.' } }))
     })

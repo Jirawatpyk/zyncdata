@@ -10,5 +10,9 @@ export const CONTACT_LIMITS = {
   messageMax: 5000,
 } as const
 
-/** The honeypot field: hidden from people, so only bots fill it in */
-export const CONTACT_HONEYPOT_FIELD = 'company'
+/**
+ * The honeypot field: hidden from people, so only bots fill it in. Its name matches no autofill
+ * or password-manager heuristic (not company, website, url, fax, phone ...): a real visitor whose
+ * browser filled it would have their message dropped while seeing the thank-you card.
+ */
+export const CONTACT_HONEYPOT_FIELD = 'dx_hp_7f3'

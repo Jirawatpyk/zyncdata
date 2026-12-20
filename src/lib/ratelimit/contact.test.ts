@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 const { MockRatelimit, mockSlidingWindow, mockFromEnv } = vi.hoisted(() => {
   const mockSlidingWindow = vi.fn(() => 'sliding-window-config')
@@ -15,9 +15,17 @@ vi.mock('@upstash/ratelimit', () => ({
   Ratelimit: MockRatelimit,
 }))
 
-import { getContactRatelimit } from './contact'
+import { CONTACT_RATELIMIT_TIMEOUT_MS, getContactRatelimit } from './contact'
 
 describe('getContactRatelimit', () => {
+  beforeEach(() => {
+    vi.stubEnv('UPSTASH_REDIS_REST_URL', 'https://upstash.example')
+    vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', 'test-token')
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
   it('should create a Ratelimit instance with correct config', () => {
     getContactRatelimit()
 
@@ -27,7 +35,13 @@ describe('getContactRatelimit', () => {
       redis: expect.any(Object),
       limiter: 'sliding-window-config',
       prefix: '@upstash/ratelimit:contact',
+      timeout: CONTACT_RATELIMIT_TIMEOUT_MS,
     })
+  })
+
+  it('sets an explicit, positive timeout (0 would turn the timeout race off)', () => {
+    expect(CONTACT_RATELIMIT_TIMEOUT_MS).toBeGreaterThan(0)
+    expect(CONTACT_RATELIMIT_TIMEOUT_MS).toBeLessThan(5000)
   })
 
   it('should use contact-specific prefix', () => {
@@ -44,5 +58,20 @@ describe('getContactRatelimit', () => {
 
     expect(first).toBe(second)
     expect(MockRatelimit).toHaveBeenCalledTimes(1)
+  })
+
+  it('throws (so the caller uses its fallback at once) while Upstash is not configured', () => {
+    vi.resetModules()
+    return import('./contact').then(({ getContactRatelimit: fresh }) => {
+      MockRatelimit.mockClear()
+      vi.stubEnv('UPSTASH_REDIS_REST_URL', '')
+      vi.stubEnv('KV_REST_API_URL', '')
+      expect(() => fresh()).toThrow(/not configured/)
+      vi.stubEnv('UPSTASH_REDIS_REST_URL', 'https://upstash.example')
+      vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', '')
+      vi.stubEnv('KV_REST_API_TOKEN', '')
+      expect(() => fresh()).toThrow(/not configured/)
+      expect(MockRatelimit).not.toHaveBeenCalled()
+    })
   })
 })
