@@ -38,7 +38,7 @@ test.describe('Reorder Systems Flow', () => {
 
         await adminPage.getByTestId('system-name-input').fill(systemName)
         await adminPage.getByTestId('system-url-input').fill(systemUrl)
-        // Set category so system appears in default active tab on landing page
+        // Set category so both systems land in the same business-line row
         await adminPage.getByTestId('system-category-select').click()
         await adminPage.getByRole('option', { name: 'DxT Smart Platform' }).click()
         await adminPage.getByTestId('submit-button').click()

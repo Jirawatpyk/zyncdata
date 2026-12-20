@@ -18,10 +18,19 @@ test.describe('Landing Page (signed in)', () => {
   })
 
   test('cards open the real system in a new tab', async ({ adminPage }) => {
-    const card = adminPage.getByRole('link', { name: /^TINEDY, .+\. Open:/ })
+    const card = adminPage.locator('#systems').getByRole('link', { name: /^TINEDY, .+\. Open:/ })
     await expect(card).toHaveAttribute('href', 'https://tinedy.zyncdata.app')
     await expect(card).toHaveAttribute('target', '_blank')
     await expect(card).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+
+  test('"Your systems" lists every system with a URL; status unknown opens it, coming soon is absent', async ({ adminPage }) => {
+    // Seed: TINEDY and ENEOS were never checked (status unknown), the rest are coming soon
+    const mine = adminPage.locator('#your-systems')
+    const pill = mine.getByRole('link', { name: /^TINEDY, Status unknown\. Open:/ })
+    await expect(pill).toHaveAttribute('href', 'https://tinedy.zyncdata.app')
+    await expect(pill).toHaveAttribute('target', '_blank')
+    await expect(mine.getByRole('link', { name: /^SLS,/ })).toHaveCount(0)
   })
 
   test('coming-soon systems are chips only: no link, no system URL', async ({ adminPage }) => {

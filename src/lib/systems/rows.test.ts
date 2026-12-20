@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { pillarsContentSchema, systemsContentSchema } from '@/lib/validations/content'
-import { groupSystemRows, pillarLinkText, rowMeta, rowSlug, rowSlugs, type RowSystem } from './systems-rows'
+import { groupSystemRows, pillarLinkText, rowMeta, rowSlug, rowSlugs, type RowSystem } from './rows'
 
 const pillars = pillarsContentSchema.parse({
   heading: 'Our Pillars',

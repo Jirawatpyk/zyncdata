@@ -1,28 +1,34 @@
 import { NextResponse } from 'next/server'
 import { requireApiAuth, isAuthError } from '@/lib/auth/guard'
-import { getEnabledSystemsByCategory } from '@/lib/systems/queries'
+import { getEnabledSystems } from '@/lib/systems/queries'
+import { toLandingStatus, type LandingStatus } from '@/lib/systems/landing'
+import { groupSystemRows, pillarLinkText, rowMeta, type SystemsRow } from '@/lib/systems/rows'
+import { hideSystemPillarLinks, systemUrlKeys } from '@/lib/systems/pillar-links'
+import { fillTemplate } from '@/lib/content/fill-template'
+import { safeHttpsUrl, safeLinkHref } from '@/lib/content/safe-link'
 import { getThemeCssVars, getThemeFontVar } from '@/lib/content/theme-provider'
+import { toPlainText } from '@/lib/content/plain-text'
 import {
   heroContentSchema,
-  pillarsInputSchema,
+  pillarsContentSchema,
   systemsContentSchema,
   contactContentSchema,
   themeContentSchema,
-  footerInputSchema,
+  footerAppSchema,
   FONT_FAMILY_MAP,
   GOOGLE_FONTS_URL,
 } from '@/lib/validations/content'
-import { SYSTEM_CATEGORIES } from '@/lib/validations/system'
 import { ErrorCode } from '@/lib/errors/codes'
 import { z } from 'zod'
 
-// Footer uses the shared camelCase input schema because data arrives from the
-// React Query cache (already transformed by footerContentSchema). Contact
-// prefaults so a client cached before the contact section existed still previews.
+// The payload is the saved draft from the React Query cache, read with the same lenient
+// schemas as the landing (blank copy falls back to its default). Footer uses the camelCase app
+// shape (already transformed by footerContentSchema). Contact prefaults so a client cached
+// before the contact section existed still previews.
 const previewPayloadSchema = z.object({
   hero: heroContentSchema,
-  pillars: pillarsInputSchema,
-  footer: footerInputSchema,
+  pillars: pillarsContentSchema,
+  footer: footerAppSchema,
   systems: systemsContentSchema,
   contact: contactContentSchema.prefault({}),
   theme: themeContentSchema,
@@ -30,13 +36,13 @@ const previewPayloadSchema = z.object({
 
 type PreviewPayload = z.infer<typeof previewPayloadSchema>
 
+/** What the preview needs to know about a system (no URL: the preview shows the signed-out page) */
 interface PreviewSystem {
   name: string
   description: string | null
-  status: string | null
+  status: LandingStatus
+  category: string | null
 }
-
-type StatusKey = 'online' | 'offline' | 'unknown' | 'soon'
 
 function escapeHtml(str: string): string {
   return str
@@ -47,114 +53,91 @@ function escapeHtml(str: string): string {
     .replace(/'/g, '&#039;')
 }
 
-/** Replace {token} placeholders; unknown tokens stay as typed. Escape the result before output. */
-function fill(template: string, values: Record<string, string | number>): string {
-  return template.replace(/\{(\w+)\}/g, (match, key: string) =>
-    key in values ? String(values[key]) : match,
-  )
-}
-
 /**
- * Href for the preview iframe (which allows scripts): https URLs and same-site
- * paths only, so a stored `javascript:` link can never run. Null = plain text.
+ * Href for the preview iframe (which allows scripts): the landing's link rule (https URLs and
+ * safe same-site paths), so a stored `javascript:` link can never run. Null = plain text.
  */
-function safeHref(url: string | null | undefined): string | null {
-  if (!url) return null
-  if (url.startsWith('/') && !url.startsWith('//') && !url.startsWith('/\\')) return url
-  try {
-    return new URL(url).protocol === 'https:' ? url : null
-  } catch {
-    return null
-  }
-}
-
 function linkOrText(url: string | null | undefined, label: string, style: string): string {
-  const href = safeHref(url)
+  const href = safeLinkHref(url)
   return href
     ? `<a href="${escapeHtml(href)}" style="${style}">${escapeHtml(label)}</a>`
     : `<span style="${style}">${escapeHtml(label)}</span>`
 }
 
-function statusKey(status: string | null): StatusKey {
-  if (status === 'online' || status === 'offline') return status
-  if (status === 'coming_soon') return 'soon'
-  return 'unknown'
+/** The status word on a card (cards are online, offline or status unknown) */
+function cardStatusWord(status: LandingStatus, words: PreviewPayload['systems']['status']): string {
+  if (status === 'online') return words.online
+  if (status === 'offline') return words.offline
+  return words.unknown
 }
 
-function domainOf(url: string): string {
-  try {
-    return new URL(url).hostname
-  } catch {
-    return url
-  }
+/** The hero status line: '{total} {systems}:' then each non-zero count, in the landing legend's order */
+function heroStatusLine(payload: PreviewPayload, systems: PreviewSystem[]): string {
+  const { hero, systems: copy } = payload
+  const N = systems.length
+  if (N === 0) return hero.legend.liveNone
+  const counts = ([
+    ['online', 'online'],
+    ['offline', 'offline'],
+    [null, 'unknown'],
+    ['coming_soon', 'soon'],
+  ] as const)
+    .map(([status, key]) => ({ key, n: systems.filter((sys) => sys.status === status).length }))
+    .filter(({ n }) => n > 0)
+    .map(({ key, n }) => fillTemplate(copy.status.count[key], { n }))
+  return `${fillTemplate(hero.legend.total, { total: N, systems: N === 1 ? copy.status.one : copy.status.many })} ${counts.join(', ')}`
 }
 
-/** Each non-zero status count ("2 online", "3 coming soon"), in a fixed order */
-function countParts(payload: PreviewPayload, systems: PreviewSystem[]): string[] {
-  const counts: Record<StatusKey, number> = { online: 0, offline: 0, unknown: 0, soon: 0 }
-  systems.forEach((sys) => { counts[statusKey(sys.status)] += 1 })
-  return (['online', 'offline', 'unknown', 'soon'] as const)
-    .filter((key) => counts[key] > 0)
-    .map((key) => fill(payload.systems.status.count[key], { n: counts[key] }))
-}
-
-/** A business line's meta line: "{n} {systems}" plus each non-zero count, as on the landing page */
-function countSummary(payload: PreviewPayload, systems: PreviewSystem[]): string {
-  const words = payload.systems.status
-  const n = systems.length
-  const noun = n === 1 ? words.one : words.many
-  if (systems.every((sys) => statusKey(sys.status) === 'soon')) {
-    return fill(words.catMetaNone, { n, systems: noun })
-  }
-  return [fill(words.catMetaTotal, { n, systems: noun }), ...countParts(payload, systems)].join(', ')
-}
-
-function buildSystemRow(
-  payload: PreviewPayload,
-  row: { title: string; description?: string; url?: string | null; linkLabel?: string },
-  rowSystems: PreviewSystem[],
-): string {
-  const { systems: copy, pillars } = payload
-  const live = rowSystems.filter((sys) => statusKey(sys.status) !== 'soon')
-  const soon = rowSystems.filter((sys) => statusKey(sys.status) === 'soon')
-  const pillarLink = row.url
-    ? `<p style="margin-top:0.5rem">${linkOrText(row.url, row.linkLabel || fill(pillars.visit, { domain: domainOf(row.url) }), 'font-size:0.875rem;font-weight:600;color:#1f2937')}</p>`
+/** One business-line row, grouped and ordered exactly as the landing (groupSystemRows) */
+function buildSystemRow(payload: PreviewPayload, row: SystemsRow<PreviewSystem>, totalSystems: number): string {
+  const { systems: copy, pillars } = payload // pillars copy only; row.pillar is already filtered
+  const pillar = row.pillar
+  const url = safeHttpsUrl(pillar?.url)
+  const pillarLink = pillar && url
+    ? `<p style="margin-top:0.5rem">${linkOrText(url, pillarLinkText(url, pillar.linkLabel, pillars.visit), 'font-size:0.875rem;font-weight:600;color:#1f2937')}</p>`
     : ''
+  const meta = rowMeta(row, copy.status)
 
-  const body = rowSystems.length === 0
-    ? `<p style="font-size:0.875rem;color:#6b7280">${escapeHtml(pillars.emptyText)} <a href="#contact" style="font-weight:600;color:#1f2937">${escapeHtml(pillars.emptyLink)}</a></p>`
-    : `<p style="font-size:0.875rem;color:#6b7280;margin-bottom:1rem">${escapeHtml(countSummary(payload, rowSystems))}</p>
-      ${live.length > 0 ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:1rem">
-        ${live.map((sys) => `
+  const cards = row.cards.length > 0 ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:1rem">
+        ${row.cards.map((sys) => `
           <div style="border:1px solid #e5e7eb;border-radius:0.75rem;padding:1.25rem">
             <h4 style="font-weight:600;color:#1f2937">${escapeHtml(sys.name)}</h4>
-            <p style="font-size:0.75rem;font-weight:600;color:#374151;margin-top:0.25rem">${escapeHtml(copy.status[statusKey(sys.status)])}</p>
+            <p style="font-size:0.75rem;font-weight:600;color:#374151;margin-top:0.25rem">${escapeHtml(cardStatusWord(sys.status, copy.status))}</p>
             ${sys.description ? `<p style="font-size:0.875rem;color:#6b7280;margin-top:0.5rem">${escapeHtml(sys.description)}</p>` : ''}
-            <p style="font-size:0.875rem;font-weight:600;color:#1f2937;margin-top:0.75rem">${escapeHtml(copy.signInCta)}</p>
+            ${sys.status !== 'offline' ? `<p style="font-size:0.875rem;font-weight:600;color:#1f2937;margin-top:0.75rem">${escapeHtml(copy.signInCta)}</p>` : ''}
           </div>
         `).join('')}
-      </div>` : ''}
-      ${soon.length > 0 ? `<div style="margin-top:1rem">
+      </div>` : ''
+  const chips = row.soon.length > 0 ? `<div style="margin-top:1rem">
         <p style="font-size:0.75rem;font-weight:600;color:#374151;text-transform:uppercase;letter-spacing:0.05em">${escapeHtml(pillars.pipelineLabel)}</p>
         <div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-top:0.5rem">
-          ${soon.map((sys) => `<span style="border:1px solid #e5e7eb;border-radius:9999px;padding:0.25rem 0.75rem;font-size:0.875rem">${escapeHtml(sys.name)}</span>`).join('')}
+          ${row.soon.map((sys) => `<span style="border:1px solid #e5e7eb;border-radius:9999px;padding:0.25rem 0.75rem;font-size:0.875rem">${escapeHtml(sys.name)}</span>`).join('')}
         </div>
-      </div>` : ''}`
+      </div>` : ''
+  // As on the landing: a row with no systems says so only while other rows have some (with
+  // none at all, the section shows one empty state instead)
+  const empty = row.total === 0 && totalSystems > 0
+    ? `<p style="font-size:0.875rem;color:#6b7280">${escapeHtml(pillars.emptyText)} <a href="#contact" style="font-weight:600;color:#1f2937">${escapeHtml(pillars.emptyLink)}</a></p>`
+    : ''
 
   return `
     <div style="border-top:1px solid #e5e7eb;padding:2rem 0">
       <h3 style="font-size:1.25rem;font-weight:700;color:#1f2937">${escapeHtml(row.title)}</h3>
-      ${row.description ? `<p style="margin-top:0.25rem;font-size:0.875rem;color:#6b7280">${escapeHtml(row.description)}</p>` : ''}
+      ${meta ? `<p style="margin-top:0.25rem;font-size:0.875rem;color:#6b7280">${escapeHtml(meta)}</p>` : ''}
+      ${pillar?.description ? `<p style="margin-top:0.25rem;font-size:0.875rem;color:#6b7280">${escapeHtml(pillar.description)}</p>` : ''}
       ${pillarLink}
-      <div style="margin-top:1rem">${body}</div>
+      <div style="margin-top:1rem">${cards}${chips}${empty}</div>
     </div>`
 }
 
-function buildPreviewHtml(
-  payload: PreviewPayload,
-  systems: Record<string, PreviewSystem[]>,
-): string {
-  const { hero, pillars, systems: systemsCopy, contact, footer } = payload
+/**
+ * The preview shows the signed-out page, so it hides the same pillar links the signed-out landing
+ * does: those whose URL is an enabled system's (`systemUrlKeys` of the raw system URLs, which stay
+ * on the server).
+ */
+function buildPreviewHtml(payload: PreviewPayload, allSystems: PreviewSystem[], systemKeys: ReadonlySet<string>): string {
+  const { hero, systems: systemsCopy, contact, footer } = payload
+  const pillars = { ...payload.pillars, items: hideSystemPillarLinks(payload.pillars.items, systemKeys) }
   const cssVars = getThemeCssVars(payload.theme)
   const fontVar = getThemeFontVar(payload.theme)
   const fontFamily = FONT_FAMILY_MAP[payload.theme.font]
@@ -165,26 +148,10 @@ function buildPreviewHtml(
 
   const contactEmail = footer.contactEmail?.trim() || ''
   const replyTime = contact.replyTime.trim()
-  const privacyHref = safeHref(contact.privacyUrl)
-
-  // Every enabled system, in category order then the uncategorised ones
-  const categoryKeys = [...SYSTEM_CATEGORIES, 'other']
-  const orderedKeys = [
-    ...categoryKeys.filter((key) => key in systems),
-    ...Object.keys(systems).filter((key) => !categoryKeys.includes(key)),
-  ]
-  const allSystems = orderedKeys.flatMap((key) => systems[key] ?? [])
+  const privacyHref = safeLinkHref(contact.privacyUrl)
 
   // Hero status line (the arc's legend)
-  const statusLine = allSystems.length === 0
-    ? escapeHtml(hero.legend.liveNone)
-    : escapeHtml([
-      fill(hero.legend.total, {
-        total: allSystems.length,
-        systems: allSystems.length === 1 ? systemsCopy.status.one : systemsCopy.status.many,
-      }),
-      countParts(payload, allSystems).join(', '),
-    ].join(' '))
+  const statusLine = escapeHtml(heroStatusLine(payload, allSystems))
 
   // Hero contact form (static in the preview)
   const formField = (id: string, label: string, placeholder: string, multiline = false) => `
@@ -195,7 +162,7 @@ function buildPreviewHtml(
 
   const formNotes = [
     `<span>${escapeHtml(contact.form.requiredNote)}</span>`,
-    replyTime ? `<span>${escapeHtml(fill(contact.form.replyNote, { replyTime }))}</span>` : '',
+    replyTime ? `<span>${escapeHtml(fillTemplate(contact.form.replyNote, { replyTime }))}</span>` : '',
     privacyHref && contact.form.privacyLinkText
       ? `<span>${escapeHtml(contact.form.privacyLead)} ${linkOrText(privacyHref, contact.form.privacyLinkText, 'color:#ffffff;font-weight:700')}</span>`
       : '',
@@ -213,18 +180,10 @@ function buildPreviewHtml(
       <p style="margin-top:0.75rem;font-size:0.875rem;color:#cbd5e1;text-align:center">${formNotes}</p>
     </div>`
 
-  // Systems: one row per pillar (by its category), then a catch-all row for
-  // systems whose category no pillar claims
-  const claimed = new Set(pillars.items.map((item) => item.category).filter((c): c is NonNullable<typeof c> => c !== null))
-  const pillarRows = pillars.items.map((item) =>
-    buildSystemRow(payload, item, item.category ? systems[item.category] ?? [] : []),
-  )
-  const otherSystems = orderedKeys
-    .filter((key) => !claimed.has(key as (typeof SYSTEM_CATEGORIES)[number]))
-    .flatMap((key) => systems[key] ?? [])
-  const otherRow = otherSystems.length > 0
-    ? buildSystemRow(payload, { title: pillars.otherHeading }, otherSystems)
-    : ''
+  // Systems: the landing's rows (one per pillar by its category, then the catch-all row)
+  const rowsHtml = groupSystemRows(pillars.items, allSystems, pillars.otherHeading)
+    .map((row) => buildSystemRow(payload, row, allSystems.length))
+    .join('')
 
   const systemsHtml = `<section id="systems" style="padding:4rem 0">
       <div style="max-width:80rem;margin:0 auto;padding:0 1rem">
@@ -235,8 +194,7 @@ function buildPreviewHtml(
           ${allSystems.length === 0
             ? `<p style="font-size:1rem;color:#6b7280">${escapeHtml(systemsCopy.empty)} <a href="#contact" style="font-weight:600;color:#1f2937">${escapeHtml(systemsCopy.emptyLink)}</a></p>`
             : ''}
-          ${pillarRows.join('')}
-          ${otherRow}
+          ${rowsHtml}
         </div>
       </div>
     </section>`
@@ -312,7 +270,7 @@ function buildPreviewHtml(
     <section style="background:linear-gradient(to bottom right,#0f172a,#1e293b,#0f172a);padding:4rem 0 6rem;text-align:center">
       <div style="max-width:48rem;margin:0 auto;padding:0 1rem">
         <h1 style="font-weight:bold;color:white;font-size:2.5rem">${escapeHtml(hero.statement || hero.title)}</h1>
-        <p style="margin-top:1.5rem;font-size:1.125rem;color:#cbd5e1;line-height:1.75"><strong style="color:#ffffff">${escapeHtml(hero.subtitle)}</strong> · ${escapeHtml(hero.description)}</p>
+        <p style="margin-top:1.5rem;font-size:1.125rem;color:#cbd5e1;line-height:1.75"><strong style="color:#ffffff">${escapeHtml(hero.subtitle)}</strong> · ${escapeHtml(toPlainText(hero.description))}</p>
         <p style="margin-top:1rem;font-size:0.875rem;color:#cbd5e1">${statusLine}</p>
         ${heroFormHtml}
       </div>
@@ -362,8 +320,14 @@ export async function POST(request: Request) {
   }
 
   try {
-    const systems = await getEnabledSystemsByCategory()
-    const html = buildPreviewHtml(parsed.data, systems)
+    const enabled = await getEnabledSystems()
+    const systems: PreviewSystem[] = enabled.map((sys) => ({
+      name: sys.name,
+      description: sys.description,
+      status: toLandingStatus(sys.status),
+      category: sys.category,
+    }))
+    const html = buildPreviewHtml(parsed.data, systems, systemUrlKeys(enabled.map((sys) => sys.url)))
     return NextResponse.json({ data: html, error: null })
   } catch {
     return NextResponse.json(

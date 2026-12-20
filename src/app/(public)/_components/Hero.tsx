@@ -6,11 +6,14 @@ import ContactForm from './ContactForm'
 import HeroArc, { type ArcSystem } from './HeroArc'
 import CheckAge from './CheckAge'
 import StatusLine from './StatusLine'
+import LogoFallback from './LogoFallback'
 import { checkAge, latestCheck } from './check-age'
 import { fillTemplate } from '@/lib/content/fill-template'
+import { toPlainText } from '@/lib/content/plain-text'
 import { heroLegend, heroWords, type LegendMark } from './hero-text'
 import { initialOf, systemTile } from './system-tile'
-import { HERO_TITLE_ID, MINE_HEADING_ID, SYSTEMS_SECTION_ID } from './landing-ids'
+import { statusWord } from './system-status'
+import { HERO_SECTION_ID, HERO_TITLE_ID, MINE_HEADING_ID, SYSTEMS_SECTION_ID } from './landing-ids'
 
 export interface HeroProps {
   hero: HeroContent
@@ -27,6 +30,9 @@ export interface HeroProps {
   /** The server's clock (ms) for check times; client islands refresh from it */
   renderedAt: number
 }
+
+/** Online and status unknown open the system (comp `canOpen`); offline is inert */
+const canOpen = (s: LandingSystem) => s.status === 'online' || s.status === null
 
 /** Legend marks, each drawn like its node */
 const MARK_CLASS: Record<LegendMark, string> = {
@@ -72,8 +78,15 @@ export default function Hero({
     lastCheckedAt: s.lastCheckedAt,
   }))
 
-  // Signed in: one pill per online system, linking to its real URL (the rest are in the Systems list)
-  const mine = isAuthenticated ? landingSystems.filter((s) => s.status === 'online' && !!s.url) : []
+  // Signed in: one pill per system the visitor can reach (every system with a URL; coming-soon
+  // systems carry none), openable ones first (comp `mineItems`). Online and status unknown open the
+  // system in a new tab; offline is a flat, inert pill that still shows its status.
+  const mine = isAuthenticated
+    ? landingSystems
+        .filter((s) => s.status !== 'coming_soon' && !!s.url)
+        .map((s) => ({ s, open: canOpen(s) }))
+        .sort((a, b) => Number(b.open) - Number(a.open))
+    : []
   const email = contactEmail?.trim() ?? ''
 
   return (
@@ -82,6 +95,8 @@ export default function Hero({
       copy={{ label: hero.arc.label, focusText: hero.arc.focusText, status }}
       renderedAt={renderedAt}
     >
+      {/* "Your systems" logos that fail to load fall back to their initial tiles (one island per section) */}
+      <LogoFallback scopeId={HERO_SECTION_ID} />
       <div className="hbox">
         {/* The H1 is hero.statement; screen readers get it whole, the rising words are hidden from them */}
         <h1 id={HERO_TITLE_ID} className="h1">
@@ -102,7 +117,7 @@ export default function Hero({
           <strong>{hero.subtitle}</strong>
           <span className="sr">. </span>
           <span aria-hidden="true" className="hdot" />
-          {hero.description}
+          {toPlainText(hero.description)}
         </p>
         {/* Live status that doubles as the arc's legend */}
         <p className="hleg">
@@ -135,7 +150,10 @@ export default function Hero({
               </div>
               {mine.length > 0 ? (
                 <ul aria-labelledby={MINE_HEADING_ID} className="mine-ul">
-                  {mine.map((s) => {
+                  {mine.map(({ s, open }) => {
+                    // ids unique to the hero (the #systems cards own sy-<id>-*)
+                    const nameId = `my-${s.id}-n`
+                    const statusId = `my-${s.id}-st`
                     const logo = (
                       <>
                         {s.logoUrl && (
@@ -148,20 +166,44 @@ export default function Hero({
                         </span>
                       </>
                     )
+                    const offline = s.status === 'offline'
                     const text = (
                       <span className="pn">
-                        <span className="pnm">{s.name}</span>
-                        <span className="pst">
-                          <span className="pdot" />
+                        <span id={nameId} className="pnm">
+                          {s.name}
+                        </span>
+                        <span id={statusId} className={cn('pst', offline && 'pst-off')}>
+                          <span className={cn('pdot', offline && 'd-off', s.status === null && 'd-unk')} />
                           <span className="psw">
                             <StatusLine system={s} copy={status} renderedAt={renderedAt} />
                           </span>
                         </span>
                       </span>
                     )
+                    if (!open) {
+                      // Offline: flat and inert; named by its name and status line
+                      return (
+                        <li key={s.id} className="mli">
+                          <div role="group" aria-labelledby={`${nameId} ${statusId}`} className="pills pstill">
+                            {logo}
+                            {text}
+                          </div>
+                        </li>
+                      )
+                    }
+                    // The link's name carries the status word (a check time frozen into an aria-label
+                    // would go stale); the live status line is its description
+                    const spoken = { name: s.name, status: statusWord(s.status, status), desc: s.description ?? '' }
                     return (
                       <li key={s.id} className="mli">
-                        <a className="pill" href={s.url} target="_blank" rel="noopener noreferrer">
+                        <a
+                          className="pill"
+                          href={s.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={fillTemplate(systemsCopy.openAria, spoken)}
+                          aria-describedby={statusId}
+                        >
                           <span className="sf pills">
                             {logo}
                             {text}

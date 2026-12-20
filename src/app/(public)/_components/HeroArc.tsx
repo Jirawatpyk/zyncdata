@@ -477,11 +477,6 @@ export default function HeroArc({ systems, copy, renderedAt, children }: HeroArc
       m.ty = 0
       if ((m.px || m.py) && !driftFrame.current) driftFrame.current = requestAnimationFrame(drift)
     }
-    // A logo that fails to load falls back to its initial tile (capturing: error does not bubble)
-    const onImg = (e: Event) => {
-      const img = e.target as HTMLElement | null
-      if (img instanceof HTMLImageElement && img.hasAttribute('data-logo')) img.hidden = true
-    }
     // Hero form sent: one longer, faster light runs the arc and every online halo pings
     const onSent = (e: Event) => {
       if ((e as CustomEvent<ContactSentDetail>).detail?.source !== 'hero' || prefersReducedMotion()) return
@@ -499,14 +494,10 @@ export default function HeroArc({ systems, copy, renderedAt, children }: HeroArc
       [top, 'focusout', onSync, undefined],
       [top, 'pointermove', onMove as EventListener, undefined],
       [top, 'pointerleave', onLeave, undefined],
-      [top, 'error', onImg, true],
       [top, CONTACT_SENT_EVENT, onSent, undefined],
     ]
     if (mq) ls.push([mq, 'change', onSync, undefined])
     ls.forEach(([t, n, f, o]) => t.addEventListener(n, f, o))
-    top.querySelectorAll<HTMLImageElement>('img[data-logo]').forEach((im) => {
-      if (im.complete && !im.naturalWidth) im.hidden = true // failed before mount
-    })
 
     let io: IntersectionObserver | null = null
     if (typeof IntersectionObserver !== 'undefined') {

@@ -145,8 +145,10 @@ export default function ClosingBowl({ children }: { children: ReactNode }) {
       reveal.current = null
       io.disconnect()
       clearTimeout(fallback)
+      window.removeEventListener('scroll', onScroll)
       const a = hiddenAbove()
-      if (now || typeof path.animate !== 'function') return clear()
+      // Reduced motion switched on after arming: reveal complete, no draw
+      if (now || typeof path.animate !== 'function' || prefersReducedMotion()) return clear()
       path.animate([{ strokeDashoffset: length - a + cap }, { strokeDashoffset: a }], {
         duration: DRAW_MS,
         easing: EASE_OUT,
@@ -157,19 +159,39 @@ export default function ClosingBowl({ children }: { children: ReactNode }) {
         reported = true
         for (const e of entries) {
           if (e.isIntersecting && e.boundingClientRect.bottom - e.intersectionRect.bottom < 40) show(false)
+          // already scrolled past (above the viewport): complete at once
+          else if (!e.isIntersecting && e.boundingClientRect && e.boundingClientRect.bottom <= 0) show(true)
         }
       },
       { threshold: THRESHOLDS },
     )
     io.observe(panel)
+    // IO only calls back when a threshold is crossed, so an instant jump (a scrollbar drag, a
+    // programmatic scroll) can leave the panel in view, or scrolled past, with no callback. Each
+    // scroll re-checks the panel where it is now (scroll events come at most once a frame).
+    const onScroll = () => {
+      const r = panel.getBoundingClientRect()
+      const vh = window.innerHeight
+      if (r.bottom <= 0) show(true) // scrolled past: complete, nothing to watch draw
+      else if (r.top < vh && r.bottom - vh < 40) show(false)
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
     // IO never reported: show it
     const fallback = setTimeout(() => {
       if (!reported) show(true)
     }, 1500)
     reveal.current = show
+    // The visitor turns reduced motion on while the bowl is armed: show it at once, undrawn
+    const mq = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null
+    const onMotionChange = () => {
+      if (mq?.matches) show(true)
+    }
+    mq?.addEventListener?.('change', onMotionChange)
     return () => {
       io.disconnect()
       clearTimeout(fallback)
+      window.removeEventListener('scroll', onScroll)
+      mq?.removeEventListener?.('change', onMotionChange)
       // A new geometry (resize) or unmount while armed: drop the dash; the effect re-arms if needed
       if (!shown.current) clear()
       reveal.current = null

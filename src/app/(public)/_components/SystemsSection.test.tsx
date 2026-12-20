@@ -224,8 +224,11 @@ describe('SystemsSection', () => {
   describe('signed out', () => {
     it('online and unknown cards link to sign-in with ?next= back to the card', () => {
       renderSection()
-      const card = screen.getByRole('link', { name: /^TINEDY, Online, checked 1 min ago\. Sign in to open/ })
+      const card = screen.getByRole('link', { name: /^TINEDY, Online\. Sign in to open/ })
       expect(card).toHaveAttribute('href', `/auth/login?next=%2F%23sy-${ID(1)}`)
+      // the check time lives in the description, from the live status line (it refreshes)
+      expect(card).toHaveAccessibleDescription('Online · checked 1 min ago')
+      expect(card.getAttribute('aria-label')).not.toMatch(/checked/)
       expect(card).not.toHaveAttribute('target')
       expect(card).toHaveTextContent(systemsCopy.signInCta)
       expect(screen.getByRole('link', { name: /^VOCA, Status unknown\. Sign in to open/ })).toHaveAttribute(
@@ -260,8 +263,9 @@ describe('SystemsSection', () => {
   describe('signed in', () => {
     it('open cards link to the real URL in a new tab, with the openAria name and new-tab text', () => {
       renderSection({ isAuthenticated: true, landingSystems: signedIn })
-      const card = screen.getByRole('link', { name: /^TINEDY, Online, checked 1 min ago\. Open: TINEDY description/ })
+      const card = screen.getByRole('link', { name: /^TINEDY, Online\. Open: TINEDY description/ })
       expect(card).toHaveAttribute('href', 'https://tinedy.example.com')
+      expect(card).toHaveAccessibleDescription('Online · checked 1 min ago')
       expect(card).toHaveAttribute('target', '_blank')
       expect(card).toHaveAttribute('rel', 'noopener noreferrer')
       expect(card.querySelector('.sr')).toHaveTextContent(systemsCopy.newTab)

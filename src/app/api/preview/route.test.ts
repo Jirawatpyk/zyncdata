@@ -19,31 +19,36 @@ vi.mock('@/lib/auth/guard', () => ({
 }))
 
 vi.mock('@/lib/systems/queries', () => ({
-  getEnabledSystemsByCategory: vi.fn().mockResolvedValue({
-    dxt_smart_platform: [
-      {
-        id: '1',
-        name: 'Test System',
-        url: 'https://example.com',
-        logoUrl: null,
-        description: 'A test system',
-        status: 'healthy',
-        lastCheckedAt: '2026-01-01T00:00:00Z',
-        category: 'dxt_smart_platform',
-      },
-    ],
-  }),
+  // landing.ts (toLandingStatus) also imports the signed-out reads; the preview never calls them
+  getEnabledPublicSystems: vi.fn(),
+  getEnabledSystemUrlsAsService: vi.fn(),
+  getEnabledSystems: vi.fn().mockResolvedValue([
+    {
+      id: '1',
+      name: 'Test System',
+      url: 'https://example.com',
+      logoUrl: null,
+      description: 'A test system',
+      status: 'healthy',
+      lastCheckedAt: '2026-01-01T00:00:00Z',
+      category: 'dxt_smart_platform',
+    },
+  ]),
 }))
+vi.mock('server-only', () => ({}))
 
 import { requireApiAuth, isAuthError } from '@/lib/auth/guard'
-import { getEnabledSystemsByCategory } from '@/lib/systems/queries'
+import { getEnabledSystems } from '@/lib/systems/queries'
 import { POST } from './route'
 
-/** POST a preview payload as an admin and return the parsed { data, error } body */
-async function postPreview(payload: unknown, systems?: Record<string, System[]>) {
+/**
+ * POST a preview payload as an admin and return the parsed { data, error } body. Systems come in
+ * display order (an array), or grouped by category for brevity (flattened in key order).
+ */
+async function postPreview(payload: unknown, systems?: System[] | Record<string, System[]>) {
   vi.mocked(requireApiAuth).mockResolvedValue(createMockAuth())
   vi.mocked(isAuthError).mockReturnValue(false)
-  if (systems) vi.mocked(getEnabledSystemsByCategory).mockResolvedValueOnce(systems)
+  if (systems) vi.mocked(getEnabledSystems).mockResolvedValueOnce(Array.isArray(systems) ? systems : Object.values(systems).flat())
 
   const response = await POST(new Request('http://localhost/api/preview', {
     method: 'POST',
@@ -303,14 +308,13 @@ describe('POST /api/preview — landing redesign copy', () => {
       }),
       systems: createMockSystemsContent({ signInCta: 'Sign in CTA' }),
     })
-    const { body } = await postPreview(content, {
-      dxt_smart_platform: [
-        createMockSystem({ name: 'Live One', status: 'online' }),
-        createMockSystem({ name: 'Soon One', status: 'coming_soon' }),
-      ],
-      dxt_solutions: [createMockSystem({ name: 'Unclaimed', status: 'offline' })],
-      other: [createMockSystem({ name: 'No Category', status: null })],
-    })
+    const { body } = await postPreview(content, [
+      createMockSystem({ name: 'Unknown One', status: null, category: 'dxt_smart_platform' }),
+      createMockSystem({ name: 'Live One', status: 'online', category: 'dxt_smart_platform' }),
+      createMockSystem({ name: 'Soon One', status: 'coming_soon', category: 'dxt_smart_platform' }),
+      createMockSystem({ name: 'Unclaimed', status: 'offline', category: 'dxt_solutions' }),
+      createMockSystem({ name: 'No Category', status: null, category: null }),
+    ])
     const html = body.data ?? ''
 
     // Platform row: live card with status word and CTA, then the coming-soon chip
@@ -320,7 +324,11 @@ describe('POST /api/preview — landing redesign copy', () => {
     expect(platform).toContain('Sign in CTA')
     expect(platform).toContain('Pipeline label')
     expect(platform).toContain('Soon One')
-    expect(platform).toContain('2 systems, 1 online, 1 coming soon')
+    // The landing's row meta (rowMeta): coming-soon systems count toward the total only
+    expect(platform).toContain('3 systems, 1 online, 1 status unknown')
+    expect(platform).not.toContain('coming soon</p>')
+    // Cards in the landing's order: online before status unknown, whatever the display order
+    expect(platform.indexOf('Live One')).toBeLessThan(platform.indexOf('Unknown One'))
 
     // Game pillar has no systems: empty state
     const game = html.slice(html.indexOf('>Game</h3>'), html.indexOf('>Other heading</h3>'))
@@ -333,12 +341,26 @@ describe('POST /api/preview — landing redesign copy', () => {
     expect(other).toContain('Status unknown')
   })
 
-  it('shows systems.empty when there are no systems at all', async () => {
+  it('shows systems.empty when there are no systems at all, and no per-row empty text (as the landing)', async () => {
     const { body } = await postPreview(createMockLandingPageContent({
       systems: createMockSystemsContent({ empty: 'No systems yet copy' }),
-    }), {})
+      pillars: createMockPillarsContent({ emptyText: 'Empty pillar text' }),
+    }), [])
 
     expect(body.data).toContain('No systems yet copy')
+    expect(body.data).not.toContain('Empty pillar text')
+  })
+
+  it('pillar link text drops www. from the domain, as the landing does', async () => {
+    const { body } = await postPreview(createMockLandingPageContent({
+      pillars: createMockPillarsContent({
+        visit: 'Visit {domain}',
+        items: [createMockPillarItem({ title: 'P', url: 'https://www.dxt-solutions.example/x', linkLabel: '' })],
+      }),
+    }))
+
+    expect(body.data).toContain('Visit dxt-solutions.example')
+    expect(body.data).not.toContain('Visit www.')
   })
 
   it('renders the pillar link with linkLabel, or pillars.visit filled with the domain', async () => {
@@ -355,6 +377,31 @@ describe('POST /api/preview — landing redesign copy', () => {
     expect(body.data).toContain('href="https://a.example.com/x"')
     expect(body.data).toContain('Custom link')
     expect(body.data).toContain('Go to b.example.com')
+  })
+
+  it('hides a pillar link that points at an enabled system, as the signed-out landing does', async () => {
+    const sys = (id: string, url: string) =>
+      createMockSystem({ id, name: `System ${id}`, url, category: 'dxt_smart_platform' })
+    const { body } = await postPreview(createMockLandingPageContent({
+      pillars: createMockPillarsContent({
+        visit: 'Visit {domain}',
+        items: [
+          // Same as a system's URL except for case and the trailing slash: hidden with its label
+          createMockPillarItem({ title: 'Matches', category: 'dxt_smart_platform', url: 'https://BA-SLS.Example.dev/', linkLabel: 'Sign in at SLS' }),
+          createMockPillarItem({ title: 'Own site', category: 'dxt_game', url: 'https://game.example.com/', linkLabel: '' }),
+        ],
+      }),
+    }), [sys('a', 'https://ba-sls.example.dev'), sys('b', 'https://other.example.com/app')])
+    const html = body.data ?? ''
+
+    expect(html).not.toContain('ba-sls.example.dev')
+    expect(html).not.toContain('BA-SLS')
+    expect(html).not.toContain('Sign in at SLS')
+    // A pillar link that is not a system's address still shows
+    expect(html).toContain('href="https://game.example.com/"')
+    expect(html).toContain('Visit game.example.com')
+    // and no system URL reaches the preview either way
+    expect(html).not.toContain('other.example.com')
   })
 
   it('renders the contact form and closing section copy', async () => {
@@ -427,9 +474,10 @@ describe('POST /api/preview — landing redesign copy', () => {
     }))
 
     expect(body.data).not.toContain('javascript:')
-    expect(body.data).not.toContain('href="http://plain.example.com/"')
+    expect(body.data).not.toContain('http://plain.example.com/')
     expect(body.data).toContain('Bad link')
-    expect(body.data).toContain('Plain link')
+    // As on the landing: a pillar whose URL is not https shows no link at all
+    expect(body.data).not.toContain('Plain link')
   })
 
   it('accepts a payload without the contact section (cached before it existed)', async () => {

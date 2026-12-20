@@ -1476,6 +1476,11 @@ body:has(.dx) {
   background: var(--fldbg);
   border: 2px solid var(--fldb);
 }
+/* offline: flat and inert (no edge, no arrow, no lift) */
+.dx .pstill {
+  background: var(--sage);
+  color: #1b2329;
+}
 .dx .lg {
   flex: none;
   width: 44px;

@@ -8,9 +8,9 @@ import PipelineChips from './PipelineChips'
 import ScrollMotion from './ScrollMotion'
 import StatusLine from './StatusLine'
 import { CLOSING_SECTION_ID, SYSTEMS_HEADING_ID, SYSTEMS_SECTION_ID, systemAnchorId } from './landing-ids'
-import { statusAria, statusText, statusWord, type StatusCopy } from './system-status'
+import { statusWord, type StatusCopy } from './system-status'
 import { initialOf, systemTile } from './system-tile'
-import { groupSystemRows, pillarLinkText, rowMeta, rowSlugs, type SystemsRow } from './systems-rows'
+import { groupSystemRows, pillarLinkText, rowMeta, rowSlugs, type SystemsRow } from '@/lib/systems/rows'
 
 /** The app's sign-in route; ?next= is the return target, never a system URL */
 const SIGN_IN = '/auth/login'
@@ -112,7 +112,10 @@ function SystemCard({ system: s, isAuthenticated, copy, colorScheme, renderedAt 
   const id = systemAnchorId(s.id)
   const status: StatusCopy = copy.status
   const desc = s.description ?? ''
-  const spoken = { name: s.name, status: statusAria(statusText(s, status, renderedAt)), desc }
+  // The link's name carries the status word only: a check time frozen into an aria-label would go
+  // stale while the visible line (CheckAge) refreshes. The live line is the link's description.
+  const spoken = { name: s.name, status: statusWord(s.status, status), desc }
+  const describedBy = `${id}-st`
   const logo = (
     <>
       {s.logoUrl && (
@@ -146,10 +149,10 @@ function SystemCard({ system: s, isAuthenticated, copy, colorScheme, renderedAt 
 
   if (canOpen(s) && isAuthenticated && s.url) {
     return (
-      <a id={id} className="pill lv scd" href={s.url} target="_blank" rel="noopener noreferrer" aria-label={fillTemplate(copy.openAria, spoken)}>
+      <a id={id} className="pill lv scd" href={s.url} target="_blank" rel="noopener noreferrer" aria-label={fillTemplate(copy.openAria, spoken)} aria-describedby={describedBy}>
         <span className="sf scf">
           {logo}
-          {text(false)}
+          {text(true)}
           <span className="sr"> {copy.newTab}</span>
           <svg className="pa" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1B2329" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M7 7h10v10" />
@@ -161,11 +164,11 @@ function SystemCard({ system: s, isAuthenticated, copy, colorScheme, renderedAt 
   }
   if (canOpen(s) && !isAuthenticated) {
     return (
-      <a id={id} className="pill lv scd" href={signInHref(id)} aria-label={fillTemplate(copy.signInAria, spoken)}>
+      <a id={id} className="pill lv scd" href={signInHref(id)} aria-label={fillTemplate(copy.signInAria, spoken)} aria-describedby={describedBy}>
         <span className="sf scf">
           {logo}
           {text(
-            false,
+            true,
             <span className="scta">
               <LockIcon size={14} />
               {copy.signInCta}

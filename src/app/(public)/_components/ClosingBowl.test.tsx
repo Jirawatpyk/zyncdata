@@ -7,6 +7,13 @@ import ClosingBowl from './ClosingBowl'
 
 let reduced = false
 let panelTop = 2000 // below the fold (jsdom innerHeight is 768)
+const mqListeners = new Set<() => void>()
+/** The visitor switches reduced motion on mid-session */
+const turnReducedOn = () =>
+  act(() => {
+    reduced = true
+    mqListeners.forEach((fn) => fn())
+  })
 
 type IOEntry = Partial<IntersectionObserverEntry>
 class FakeIO {
@@ -36,11 +43,18 @@ beforeEach(() => {
   FakeIO.instances = []
   animate.mockClear()
   vi.stubGlobal('IntersectionObserver', FakeIO)
+  mqListeners.clear()
   vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: query.includes('reduce') ? reduced : false,
+    get matches() {
+      return query.includes('reduce') ? reduced : false
+    },
     media: query,
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(_type: string, fn: () => void) {
+      mqListeners.add(fn)
+    },
+    removeEventListener(_type: string, fn: () => void) {
+      mqListeners.delete(fn)
+    },
   }))
   Object.defineProperty(SVGElement.prototype, 'getTotalLength', { configurable: true, value: () => 1000 })
   Object.defineProperty(Element.prototype, 'animate', { configurable: true, value: animate })
@@ -141,6 +155,86 @@ describe('ClosingBowl', () => {
     // it never replays
     act(() => io.fire([{ target: panel, isIntersecting: true, boundingClientRect: { bottom: 1000 } as DOMRect, intersectionRect: { bottom: 1000 } as DOMRect }]))
     expect(animate).toHaveBeenCalledTimes(1)
+  })
+
+  it('reduced motion switched on while armed: shows the bowl at once, with no draw', () => {
+    const { path } = renderBowl()
+    expect(path().style.strokeDasharray).toBe('1000 1012')
+    turnReducedOn()
+    expect(path().style.strokeDasharray).toBe('')
+    expect(animate).not.toHaveBeenCalled()
+    // entering view later draws nothing
+    const io = FakeIO.instances.at(-1)!
+    act(() => io.fire([{ isIntersecting: true, boundingClientRect: { bottom: 1000 } as DOMRect, intersectionRect: { bottom: 1000 } as DOMRect }]))
+    expect(animate).not.toHaveBeenCalled()
+  })
+
+  it('a queued reveal skips the draw when reduced motion is on by then', () => {
+    const { panel, path } = renderBowl()
+    const io = FakeIO.instances.at(-1)!
+    reduced = true // no change event (e.g. a browser that does not fire one)
+    act(() => io.fire([{ target: panel, isIntersecting: true, boundingClientRect: { bottom: 1000 } as DOMRect, intersectionRect: { bottom: 1000 } as DOMRect }]))
+    expect(animate).not.toHaveBeenCalled()
+    expect(path().style.strokeDasharray).toBe('')
+  })
+
+  it('drops its reduced-motion listener on unmount', () => {
+    const { unmount } = renderBowl()
+    expect(mqListeners.size).toBe(1)
+    unmount()
+    expect(mqListeners.size).toBe(0)
+  })
+
+  /** Move the panel (its top, in viewport px) and dispatch a scroll, with no IO callback */
+  const scrollTo = (top: number) =>
+    act(() => {
+      panelTop = top
+      window.dispatchEvent(new Event('scroll'))
+    })
+
+  it('an instant jump that crosses no IO threshold still draws it once the panel bottom is in view', () => {
+    const { path } = renderBowl()
+    const io = FakeIO.instances.at(-1)!
+    // IO reported once (the panel in view, bottom too far below), then never again
+    act(() => io.fire([{ isIntersecting: true, boundingClientRect: { bottom: 1000 } as DOMRect, intersectionRect: { bottom: 900 } as DOMRect }]))
+    scrollTo(300) // bottom 900: still more than 40px below the 768px view
+    expect(animate).not.toHaveBeenCalled()
+    expect(path().style.strokeDasharray).toBe('1000 1012')
+    scrollTo(150) // bottom 750: in view
+    expect(animate).toHaveBeenCalledTimes(1)
+    act(() => (animate.mock.results[0].value as { onfinish: () => void }).onfinish())
+    expect(path().style.strokeDasharray).toBe('')
+    // never replays, and the listener is gone
+    scrollTo(2000)
+    scrollTo(100)
+    expect(animate).toHaveBeenCalledTimes(1)
+  })
+
+  it('a fast scroll past the panel and back to the top: complete, never stuck armed', () => {
+    const { path } = renderBowl()
+    const io = FakeIO.instances.at(-1)!
+    act(() => io.fire([{ isIntersecting: false, boundingClientRect: { bottom: 2600 } as DOMRect, intersectionRect: { bottom: 0 } as DOMRect }]))
+    scrollTo(-900) // jumped past it: above the viewport
+    expect(path().style.strokeDasharray).toBe('')
+    expect(animate).not.toHaveBeenCalled()
+    scrollTo(2000) // back to the top
+    expect(path().style.strokeDasharray).toBe('')
+    expect(animate).not.toHaveBeenCalled()
+  })
+
+  it('an IO report of the panel above the viewport shows it at once', () => {
+    const { path } = renderBowl()
+    const io = FakeIO.instances.at(-1)!
+    act(() => io.fire([{ isIntersecting: false, boundingClientRect: { bottom: -10 } as DOMRect, intersectionRect: { bottom: 0 } as DOMRect }]))
+    expect(path().style.strokeDasharray).toBe('')
+    expect(animate).not.toHaveBeenCalled()
+  })
+
+  it('drops its scroll listener on unmount', () => {
+    const remove = vi.spyOn(window, 'removeEventListener')
+    const { unmount } = renderBowl()
+    unmount()
+    expect(remove.mock.calls.some(([type]) => type === 'scroll')).toBe(true)
   })
 
   it('shows the bowl at once if IO never reports within 1.5s', () => {

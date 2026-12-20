@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import {
   contactContentSchema,
   heroContentSchema,
@@ -112,6 +112,24 @@ describe('Hero', () => {
     expect(sub).toHaveTextContent(hero.description)
   })
 
+  it('a description saved as rich text (older rows) shows as its text, never as literal tags', () => {
+    const { container } = renderHero({ hero: { ...hero, description: '<p>From <strong>DxT</strong>.</p><p>Live.</p>' } })
+    const sub = container.querySelector('.hsub')!
+    expect(sub).toHaveTextContent('From DxT. Live.')
+    expect(sub.textContent).not.toContain('<p>')
+    // only the subtitle is bold: no markup from the description is rendered
+    expect(sub.querySelectorAll('strong')).toHaveLength(1)
+  })
+
+  it('signed in: a "Your systems" logo that fails to load gives way to its initial tile', () => {
+    const withLogo = signedIn.map((s) => (s.name === 'TINEDY' ? s : { ...s, logoUrl: null }))
+    const { container } = renderHero({ isAuthenticated: true, landingSystems: withLogo })
+    const img = container.querySelector<HTMLImageElement>('#your-systems img[data-logo]')!
+    expect(img.hidden).toBe(false)
+    fireEvent.error(img)
+    expect(img.hidden).toBe(true)
+  })
+
   it('legend: total, counts with marks, and the last check time', () => {
     const { container } = renderHero()
     const legend = container.querySelector('.hleg')!
@@ -149,7 +167,7 @@ describe('Hero', () => {
     expect(JSON.stringify(data)).not.toContain('/logos/')
   })
 
-  it('signed in: #your-systems has one pill per online system, opening its URL in a new tab, with status and new-tab text', () => {
+  it('signed in: #your-systems has one pill per system with a URL, openable ones first; online opens in a new tab with status in its name', () => {
     const { container } = renderHero({ landingSystems: signedIn, isAuthenticated: true })
     expect(container.querySelector('form')).toBeNull()
     const panel = container.querySelector('#your-systems') as HTMLElement
@@ -163,17 +181,57 @@ describe('Hero', () => {
       expect(a).toHaveAttribute('rel', 'noopener noreferrer')
       expect(a).toHaveTextContent('(opens in a new tab)')
     }
-    expect(links[0]).toHaveAccessibleName(/TINEDY.*Online · checked 1 min ago.*\(opens in a new tab\)/)
-    // one pill per online system: offline and coming-soon systems stay in the Systems list
+    // the name carries the status word; the live status line (with its check time) describes it
+    expect(links[0]).toHaveAccessibleName('TINEDY, Online. Open: Task and calendar management (opens in a new tab)')
+    expect(links[0]).toHaveAccessibleDescription('Online · checked 1 min ago')
+    // offline and coming soon: the offline system stays (inert, last); coming soon has no URL
     const items = within(list).getAllByRole('listitem')
-    expect(items).toHaveLength(2)
-    expect(panel).not.toHaveTextContent('QERP')
+    expect(items).toHaveLength(3)
     expect(panel).not.toHaveTextContent('SLS')
     // logo with an initial tile fallback; no logo: the tile
     expect(items[0].querySelector('img.lg')).toHaveAttribute('src', '/logos/tinedy.svg')
     expect(items[0].querySelector('.lg-tile')).toHaveTextContent('T')
     expect(items[1].querySelector('img')).toBeNull()
     expect(items[1].querySelector('.lg-tile')).toHaveTextContent('E')
+  })
+
+  it('signed in: an offline system is a flat, inert pill named by its status (red diamond, no link, no arrow)', () => {
+    const { container } = renderHero({ landingSystems: signedIn, isAuthenticated: true })
+    const list = within(container.querySelector('#your-systems') as HTMLElement).getByRole('list')
+    const items = within(list).getAllByRole('listitem')
+    const off = items[2]
+    expect(within(off).queryByRole('link')).toBeNull()
+    expect(off.querySelector('.pa')).toBeNull()
+    const group = within(off).getByRole('group')
+    expect(group).toHaveClass('pills', 'pstill')
+    expect(group).toHaveAccessibleName('QERP Offline · checked 10 min ago')
+    expect(off.querySelector('.pst')).toHaveClass('pst-off')
+    expect(off.querySelector('.pdot')).toHaveClass('d-off')
+    // never the URL
+    expect(off.innerHTML).not.toContain('qerp.example.com')
+  })
+
+  it('signed in: openable pills come first, whatever the systems order', () => {
+    const offFirst = [...signedIn].sort((a) => (a.status === 'offline' ? -1 : 0))
+    expect(offFirst[0].name).toBe('QERP')
+    const { container } = renderHero({ landingSystems: offFirst, isAuthenticated: true })
+    const names = [...container.querySelectorAll('#your-systems .pnm')].map((n) => n.textContent)
+    expect(names).toEqual(['TINEDY', 'ENEOS', 'QERP'])
+  })
+
+  it('signed in: a system whose status is unknown (not checked yet) is a live link, so the panel is never falsely empty', () => {
+    const unknown = signedIn.map((s) => (s.status === 'coming_soon' ? s : { ...s, status: null, lastCheckedAt: null }))
+    const { container } = renderHero({ landingSystems: unknown, isAuthenticated: true })
+    const panel = container.querySelector('#your-systems') as HTMLElement
+    expect(panel).not.toHaveTextContent(hero.mine.empty)
+    const links = within(within(panel).getByRole('list')).getAllByRole('link')
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      'https://tinedy.example.com',
+      'https://eneos.example.com',
+      'https://qerp.example.com',
+    ])
+    expect(links[0]).toHaveAccessibleName(/^TINEDY, Status unknown\. Open:/)
+    expect(links[0].querySelector('.pdot')).toHaveClass('d-unk')
   })
 
   it('signed in: "Need another system" links to #contact', () => {

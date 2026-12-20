@@ -261,21 +261,6 @@ describe('HeroArc', () => {
     })
   })
 
-  it('a logo that fails to load gives way to its initial tile', () => {
-    const { container } = render(
-      <HeroArc systems={systems} copy={copy} renderedAt={now}>
-        <h1 id="hero-title">One portal</h1>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logos/missing.svg" alt="" data-logo="" className="lg" />
-        <span className="lg-tile">T</span>
-      </HeroArc>,
-    )
-    const img = container.querySelector('img')!
-    expect(img.hidden).toBe(false)
-    fireEvent.error(img)
-    expect(img.hidden).toBe(true)
-  })
-
   it('has no axe violations', async () => {
     const { container } = renderArc()
     expect(await axe(container)).toHaveNoViolations()

@@ -30,7 +30,7 @@ test.describe('Toggle System Visibility Flow', () => {
 
       await adminPage.getByTestId('system-name-input').fill(systemName)
       await adminPage.getByTestId('system-url-input').fill(systemUrl)
-      // Set category so system appears in default active tab on landing page
+      // Set category so the system lands in the DxT Smart Platform business-line row
       await adminPage.getByTestId('system-category-select').click()
       await adminPage.getByRole('option', { name: 'DxT Smart Platform' }).click()
       await adminPage.getByTestId('submit-button').click()
