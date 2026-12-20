@@ -1,11 +1,18 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, act, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { axe } from 'jest-axe'
 import type { ContactState } from '@/lib/actions/contact'
 import { CONTACT_CONTENT_DEFAULTS } from '@/lib/validations/content'
 import { CONTACT_HONEYPOT_FIELD } from '@/lib/validations/contact-limits'
-import ContactForm, { type ContactFormProps } from './ContactForm'
+import ContactForm, { SENT_SETTLE, type ContactFormProps } from './ContactForm'
+
+// Reduced motion as Motion reports it (the form reads reducedMotionNow when the sent card mounts)
+let reduced = false
+vi.mock('./motion', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./motion')>()),
+  reducedMotionNow: () => reduced,
+}))
 
 // The real useActionState runs; only the server action is replaced
 const action = vi.fn<(prev: ContactState, formData: FormData) => Promise<ContactState>>()
@@ -47,6 +54,7 @@ const submitButton = () => screen.getByRole('button', { name: /send to dxt|sendi
 
 beforeEach(() => {
   action.mockReset()
+  reduced = false
 })
 
 describe('ContactForm', () => {
@@ -349,19 +357,128 @@ describe('ContactForm', () => {
       await waitFor(() => expect(name).toHaveFocus())
     })
 
-    it('keeps the slot at its exact sending height while the card shows (no layout jump), until Send another', async () => {
-      const real = HTMLElement.prototype.getBoundingClientRect
-      const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-        return this.classList.contains('light') ? new DOMRect(0, 0, 300, 421.625) : real.call(this)
+    describe('the settle from the form to the sent card', () => {
+      type FakeAnimation = { cancel: ReturnType<typeof vi.fn>; onfinish: (() => void) | null }
+      let anims: FakeAnimation[]
+      const animate = vi.fn<(frames: Keyframe[], timing: KeyframeAnimationOptions) => FakeAnimation>(() => {
+        const anim: FakeAnimation = { cancel: vi.fn(), onfinish: null }
+        anims.push(anim)
+        return anim
       })
-      const { user, container } = await send()
-      const slot = container.querySelector<HTMLElement>('.light')!
-      // fractional, not rounded: a rounded-up slot would grow the section by a pixel
-      expect(slot.style.minHeight).toBe('421.625px')
-      expect(slot).toHaveClass('fslot-sent')
-      await user.click(screen.getByRole('button', { name: form.sendAnother }))
-      expect(slot.style.minHeight).toBe('')
-      spy.mockRestore()
+
+      beforeEach(() => {
+        anims = []
+        animate.mockClear()
+        Object.defineProperty(Element.prototype, 'animate', { configurable: true, value: animate })
+        // Layout: the slot is 421.625px while the form shows (card 300px + its notes), 96px around the sent card
+        const real = Element.prototype.getBoundingClientRect
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+          if (this.classList.contains('light')) {
+            return new DOMRect(0, 0, 640, this.querySelector('#c-sent') ? 96 : 421.625)
+          }
+          if (this.getAttribute('data-slot') === 'card') return new DOMRect(0, 0, 640, 300)
+          return real.call(this)
+        })
+      })
+
+      afterEach(() => {
+        vi.restoreAllMocks()
+        // @ts-expect-error test stub cleanup
+        delete Element.prototype.animate
+      })
+
+      const slotOf = (container: HTMLElement) => container.querySelector<HTMLElement>('.light')!
+
+      it('animates the slot once, from the exact sending height to the sent card\'s, on the card\'s ease-out', async () => {
+        const { container, card } = await send()
+        const slot = slotOf(container)
+        expect(animate).toHaveBeenCalledTimes(1)
+        expect(animate.mock.contexts[0]).toBe(slot)
+        const [frames, timing] = animate.mock.calls[0]
+        // fractional, not rounded: a rounded-up start would grow the section by a pixel
+        expect(frames).toEqual([{ height: '421.625px' }, { height: '96px' }])
+        expect(timing).toEqual({ duration: SENT_SETTLE.ms, easing: 'cubic-bezier(.16,1,.3,1)' })
+        expect(timing.fill).toBeUndefined()
+        // nothing holds the slot open: no min-height, and the animation keeps no fill
+        expect(slot.style.minHeight).toBe('')
+        await waitFor(() => expect(card).toHaveFocus())
+      })
+
+      it('while it settles the white layer runs from the form card\'s height (300) to the sent card\'s (96)', async () => {
+        const { container } = await send()
+        const slot = slotOf(container)
+        expect(slot).toHaveClass('fslot-settle')
+        const k = Number(slot.style.getPropertyValue('--sk'))
+        const c = parseFloat(slot.style.getPropertyValue('--sc'))
+        // height = k * slot height + c: the form card's at the start, the sent card's at the end
+        expect(k * 421.625 + c).toBeCloseTo(300, 6)
+        expect(k * 96 + c).toBeCloseTo(96, 6)
+      })
+
+      it('after it finishes the slot is the card\'s: no settle layer, no min-height, nothing held', async () => {
+        const { container } = await send()
+        const slot = slotOf(container)
+        act(() => anims[0].onfinish!())
+        expect(slot).not.toHaveClass('fslot-settle')
+        expect(slot.style.minHeight).toBe('')
+        expect(slot.style.getPropertyValue('--sk')).toBe('')
+        expect(slot.style).toHaveLength(0)
+      })
+
+      it('reduced motion: no animation, the sent card\'s height at once', async () => {
+        reduced = true
+        const { container, card } = await send()
+        expect(animate).not.toHaveBeenCalled()
+        const slot = slotOf(container)
+        expect(slot).not.toHaveClass('fslot-settle')
+        expect(slot.style).toHaveLength(0)
+        await waitFor(() => expect(card).toHaveFocus())
+      })
+
+      it('.rm on the page: no animation either', async () => {
+        const user = userEvent.setup()
+        action.mockResolvedValueOnce({ status: 'success', values: sentValues })
+        render(
+          <div className="dx rm">
+            <ContactForm source="closing" idPrefix="c" copy={{ form, replyTime: '', privacyUrl: '' }} />
+          </div>,
+        )
+        await fillValid(user)
+        await user.click(submitButton())
+        await screen.findByRole('group')
+        expect(animate).not.toHaveBeenCalled()
+      })
+
+      it('a new width mid-settle cancels it and lets the card size the slot; the same width does not', async () => {
+        const { container } = await send()
+        const slot = slotOf(container)
+        act(() => {
+          window.dispatchEvent(new Event('resize'))
+        })
+        expect(anims[0].cancel).not.toHaveBeenCalled()
+        const width = window.innerWidth
+        act(() => {
+          window.innerWidth = width + 40
+          window.dispatchEvent(new Event('resize'))
+        })
+        window.innerWidth = width
+        expect(anims[0].cancel).toHaveBeenCalledTimes(1)
+        expect(slot).not.toHaveClass('fslot-settle')
+      })
+
+      it('"Send another" mid-settle cancels it', async () => {
+        const { user, container } = await send()
+        await user.click(screen.getByRole('button', { name: form.sendAnother }))
+        expect(anims[0].cancel).toHaveBeenCalledTimes(1)
+        expect(slotOf(container)).not.toHaveClass('fslot-settle')
+        expect(screen.getByLabelText(/^Name/)).toBeInTheDocument()
+      })
+
+      it('unmounting mid-settle cancels it', async () => {
+        const { unmount } = await send()
+        unmount()
+        expect(anims[0].cancel).toHaveBeenCalledTimes(1)
+      })
     })
 
     it('announces the send instead of moving focus when the visitor has moved on', async () => {

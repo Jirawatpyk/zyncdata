@@ -8,7 +8,7 @@ credit the photographers anyway. All photos are decorative (`alt=""`).
 tint at 85% strength), then blended 75% graded / 25% original. Exported with sharp as JPEG,
 quality 72, mozjpeg, metadata stripped.
 
-Prepared on 2026-12-20.
+Prepared on 2026-12-20 (line photos for Smart Platform and Solutions replaced the same day).
 
 ## hero-wide.jpg and hero-tall.jpg (hero background)
 
@@ -24,19 +24,21 @@ Prepared on 2026-12-20.
 
 ## line-platform.jpg (DxT Smart Platform row)
 
-- **Source:** https://unsplash.com/photos/curved-glass-and-metal-ceiling-grid-tQkrUw-j1uQ
-- **Photographer:** Gabriele Terranova (@gabroshi)
-- **Licence:** Unsplash License (https://unsplash.com/license)
-- **Edits:** cropped to a 3:2 window around the curve, scaled to 1200x800. Grade.
+- **Source:** https://www.pexels.com/photo/aerial-view-of-illuminated-highway-interchange-at-night-30521620/
+- **Photographer:** Pexels user (@pexels-user-2149283853)
+- **Licence:** Pexels License (https://www.pexels.com/license/)
+- **Edits:** centre 3:2 window of the 2400px-wide download, scaled to 1200x800. Grade (the
+  sodium-orange lights turn teal). Checked at 100% in four quadrants: no people, no readable text
+  or logos.
 
 ## line-solutions.jpg (DxT Solutions row)
 
-- **Source:** https://unsplash.com/photos/electricity-pylon-silhouetted-against-a-vibrant-sunset-sky-XNiwaDHcFBI
-- **Photographer:** DM David (@dm_david)
-- **Licence:** Unsplash License (https://unsplash.com/license)
-- **Edits:** cropped to a 3:2 window centred on the pylon, scaled to 1200x800. The grade turns
-  the warm sunset sky teal. Checked at 100% in four quadrants: no people, no readable text or
-  logos.
+- **Source:** https://www.pexels.com/photo/stunning-night-aerial-view-of-city-lights-35244234/
+- **Photographer:** Eren Sever (@eren-sever-365654736)
+- **Licence:** Pexels License (https://www.pexels.com/license/)
+- **Edits:** a 3:2 window from the portrait original (full width, centred 62% down, on the lit
+  grid below the horizon), scaled to 1200x800. Grade, then a 0.4px blur, JPEG quality 64 (the
+  dense light grain). Checked at 100%: no people, no readable text or logos.
 
 ## line-data.jpg (DxT AI & Data row)
 

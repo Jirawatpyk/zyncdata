@@ -1,6 +1,6 @@
 'use client'
 
-import { useActionState, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useActionState, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { submitContactAction, type ContactState, type ContactValues } from '@/lib/actions/contact'
 import type { ContactField, ContactSource } from '@/lib/validations/contact'
 import { CONTACT_HONEYPOT_FIELD, CONTACT_LIMITS } from '@/lib/validations/contact-limits'
@@ -14,7 +14,7 @@ import {
   mapServerFieldErrors,
   type FieldErrors,
 } from './contact-validation'
-import { CONTACT_SENT_EVENT, type ContactSentDetail } from './motion'
+import { CONTACT_SENT_EVENT, EASE_OUT, reducedMotionNow, type ContactSentDetail } from './motion'
 import { CLOSING_HEADING_ID } from './landing-ids'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -42,6 +42,12 @@ const SURFACE =
   'w-full max-w-[680px] lg:max-w-[640px] rounded-[32px] border-0 gap-0 py-0 shadow-[0_32px_64px_-28px_rgba(0,0,0,0.7)] text-left'
 
 const INITIAL_STATE: ContactState = { status: 'idle' }
+
+/** The sent settle: the slot from the form's height to the sent card's, as the card's own entrance (.sc-c dx-sent) */
+export const SENT_SETTLE = { ms: 300, easing: EASE_OUT } as const
+
+/** The white layer behind the settling card: its height is `k * slot height + c` (landing.css .fslot-settle) */
+type Settle = { k: number; c: number }
 
 /** What the visitor typed, read back from the submitted FormData (anything but a string reads as empty) */
 function readValues(formData: FormData): ContactValues {
@@ -117,9 +123,10 @@ function focusId(id: string) {
  * (with and without a contact email).
  *
  * Inputs are uncontrolled. Client checks run before the server action (so an invalid submit never
- * spends a rate-limit token); the action's `values` refill the fields after a round trip. The slot
- * wrapper keeps the form's height while the sent card shows (no layout jump under the success
- * light) and dispatches a bubbling `dx:sent` event ({ source }) when the message is sent.
+ * spends a rate-limit token); the action's `values` refill the fields after a round trip. When the
+ * message is sent the slot wrapper dispatches a bubbling `dx:sent` event ({ source }) and settles
+ * once from the form's height to the sent card's (the white shrinks into the card; reduced motion and
+ * `.rm`: the card's own height at once).
  */
 export default function ContactForm({ source, idPrefix, copy, className }: ContactFormProps) {
   const [state, formAction, isPending] = useActionState(submitContact, INITIAL_STATE)
@@ -130,13 +137,15 @@ export default function ContactForm({ source, idPrefix, copy, className }: Conta
   // so remember which result was dismissed and treat it as idle.
   const [dismissed, setDismissed] = useState<ContactState | null>(null)
   const [errors, setErrors] = useState<FieldErrors>({})
-  const [slotHeight, setSlotHeight] = useState(0)
+  const [settle, setSettle] = useState<Settle | null>(null)
   const [announce, setAnnounce] = useState(false)
   const [focusRequest, setFocusRequest] = useState<{ id: string } | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const touched = useRef(new Set<ContactField>())
   const handled = useRef<ContactState>(INITIAL_STATE)
   const submitting = useRef(false)
+  /** The slot's and the form card's heights as the send started (what the sent state settles from) */
+  const sendingBox = useRef<{ slot: number; card: number } | null>(null)
 
   const current = state === dismissed ? INITIAL_STATE : state
   const busy = isPending
@@ -176,23 +185,58 @@ export default function ContactForm({ source, idPrefix, copy, className }: Conta
     else document.getElementById(focusRequest.id)?.focus()
   }, [focusRequest])
 
-  // Keep the slot's height for the sent card (no layout jump under the success light). Measured
-  // once the sending render has committed: inline errors and an earlier error alert are gone by then.
-  // The exact fractional height: offsetHeight rounds, and a rounded-up slot grows the section.
+  // The heights the sent state settles from. Measured once the sending render has committed (inline
+  // errors and an earlier error alert are gone by then), exact and fractional (offsetHeight rounds).
   useLayoutEffect(() => {
-    if (isPending && rootRef.current) setSlotHeight(rootRef.current.getBoundingClientRect().height)
+    const slot = rootRef.current
+    if (!isPending || !slot) return
+    const card = slot.querySelector('[data-slot="card"]')
+    const height = slot.getBoundingClientRect().height
+    sendingBox.current = { slot: height, card: card ? card.getBoundingClientRect().height : height }
   }, [isPending])
 
-  // A new width reflows the slot: let the sent card size it
-  useEffect(() => {
-    if (!slotHeight) return
+  // Sent: the slot settles once, before the first sent frame paints, from the form's height to the
+  // sent card's, so what follows (the email line, the band's bottom) moves with it instead of
+  // jumping or leaving an empty band. The white layer behind the card (.fslot-settle) runs from the
+  // form card's height to the sent card's on the same animation. Nothing is held afterwards (no fill,
+  // no min-height): the card sizes the slot. Reduced motion, .rm, no WAAPI or nothing to settle: the
+  // card's height at once. A new width mid-settle cancels it (the card reflows and sizes the slot).
+  useLayoutEffect(() => {
+    const from = sendingBox.current
+    sendingBox.current = null
+    const slot = rootRef.current
+    if (!sent || !from || !slot || typeof slot.animate !== 'function') return
+    if (reducedMotionNow() || slot.closest('.rm')) return
+    const to = slot.getBoundingClientRect().height
+    if (from.slot - to <= 1) return
+    const k = (from.card - to) / (from.slot - to)
+    setSettle({ k, c: to * (1 - k) })
+    const anim = slot.animate([{ height: `${from.slot}px` }, { height: `${to}px` }], {
+      duration: SENT_SETTLE.ms,
+      easing: SENT_SETTLE.easing,
+    })
+    let done = false
+    const end = () => {
+      if (done) return
+      done = true
+      window.removeEventListener('resize', onResize)
+      setSettle(null)
+    }
     const width = window.innerWidth
     const onResize = () => {
-      if (window.innerWidth !== width) setSlotHeight(0)
+      if (window.innerWidth === width) return
+      anim.cancel()
+      end()
     }
+    anim.onfinish = end
     window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [slotHeight])
+    return () => {
+      anim.onfinish = null
+      anim.cancel()
+      end()
+    }
+    // the sending heights are read from the ref: only the switch to the sent card matters here
+  }, [sent])
 
   function readFields(formEl: HTMLFormElement): Record<ContactField, string> {
     const read = (field: ContactField) => {
@@ -239,7 +283,6 @@ export default function ContactForm({ source, idPrefix, copy, className }: Conta
     setDismissed(state)
     setErrors({})
     touched.current.clear()
-    setSlotHeight(0)
     setAnnounce(false)
     setFocusRequest({ id: id('name') })
   }
@@ -269,7 +312,7 @@ export default function ContactForm({ source, idPrefix, copy, className }: Conta
 
   const buttonLabel = busy ? form.sending : failed ? form.retry : form.submit
   const live = busy ? form.sending : sent && announce ? [sentTitle, sentBody].filter(Boolean).join(' ') : ''
-  const keepHeight = sent && slotHeight > 0
+  const settling = sent && settle !== null
 
   // ── Markup ────────────────────────────────────────────────────────────
   const field = (name: ContactField, cls?: string) => {
@@ -373,8 +416,8 @@ export default function ContactForm({ source, idPrefix, copy, className }: Conta
   return (
     <div
       ref={rootRef}
-      className={cn('light fslot-c', keepHeight && 'fslot-sent', className)}
-      style={keepHeight ? { minHeight: slotHeight } : undefined}
+      className={cn('light fslot-c', settling && 'fslot-settle', className)}
+      style={settling ? ({ '--sk': settle.k, '--sc': `${settle.c}px` } as CSSProperties) : undefined}
     >
       {!sent && (
         <>

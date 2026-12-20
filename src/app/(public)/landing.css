@@ -394,13 +394,34 @@ body:has(.dx) {
 .dx .fslot-c {
   margin-top: 32px;
 }
-/* Sent: the slot keeps the form's height (inline min-height, no layout jump) and the card stands
-   where the form card stood: its top level with the DxT node's and the heading's (from 1024), right
-   under the lead below 1024 */
-.dx .fslot-sent {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
+/* Sent: the card stands where the form card stood (its top level with the DxT node's and the
+   heading's from 1024, right under the lead below 1024), and the slot settles once from the form's
+   height to the card's (ContactForm: one WAAPI height animation, 0.3s on the ease-out; never under
+   reduced motion or .rm). While it settles (.fslot-settle) the white is a layer behind the card that
+   starts at the form card's height and ends at the sent card's: the form card reads as shrinking
+   into the sent card, never cut. Its height tracks the slot's animated height linearly
+   (--sk * 100% + --sc, set by ContactForm), so the one animation drives both; the card's own shadow
+   waits so it does not fall on the white below it. */
+.dx .fslot-settle {
+  position: relative;
+  isolation: isolate;
+}
+.dx .fslot-settle::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  width: 100%;
+  max-width: 680px;
+  height: calc(var(--sk, 1) * 100% + var(--sc, 0px));
+  border-radius: 32px;
+  background: #ffffff;
+  box-shadow: 0 32px 64px -28px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+}
+.dx .fslot-settle > .sc-c {
+  box-shadow: none;
 }
 .dx .fcol {
   min-width: 0;
@@ -818,6 +839,9 @@ body:has(.dx) {
   .dx :is(.falert-c, .fnote, .sc-c) {
     max-width: 640px;
   }
+  .dx .fslot-settle::before {
+    max-width: 640px;
+  }
 }
 @media (min-width: 1280px) {
   .dx .cin {
@@ -934,6 +958,7 @@ body:has(.dx) {
   width: var(--spn-w);
   border-radius: 3px;
   background: linear-gradient(var(--spn-c0), var(--spn-c) 200px);
+  box-shadow: 0 0 12px 1px color-mix(in srgb, var(--spn-c0) 40%, transparent);
   transform-origin: top;
 }
 .dx .spn-h {
@@ -1049,6 +1074,63 @@ body:has(.dx) {
   }
 }
 
+/* Branches (768+, where the spine is drawn): each line's divider is a branch off the spine. The
+   line's node sits on the junction (the divider's centre: the row's 1px top border, then its
+   --row-pt padding, above .rhead), and the branch, .rhead::before over the transparent border,
+   runs from the spine to the row's right edge, strong at the spine and fading to the plain divider
+   ink. A node held dark (.off, spine-motion) keeps its branch undrawn; when the node lights, the
+   branch draws out to the right once. Without :has() support, without JS or with reduced motion
+   the branch is simply drawn. Phones keep the plain divider and the inline node (below). */
+@media (min-width: 768px) {
+  .dx .row {
+    border-top-color: transparent;
+  }
+  .dx .rhead::before {
+    content: '';
+    position: absolute;
+    top: calc(0px - var(--row-pt) - 1px);
+    left: calc(0px - var(--spn-g));
+    right: 0;
+    height: 2px;
+    margin-top: -0.5px;
+    border-radius: 2px;
+    background: linear-gradient(
+      90deg,
+      var(--spn-c) 0,
+      var(--spn-c) 64px,
+      color-mix(in srgb, var(--spn-c) 35%, var(--line)) 280px,
+      var(--line) 60%
+    );
+    transform-origin: left center;
+    transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.12s;
+    pointer-events: none;
+  }
+  .dx .rhead:has(> .spn-n.off)::before {
+    transform: scaleX(0);
+  }
+  .dx .spn-q .rhead::before {
+    transition: none;
+  }
+  .dx .rhead > .spn-n {
+    top: calc(0px - var(--row-pt) - 0.5px - var(--spn-nd) / 2);
+  }
+  /* the lit junction: a solid node, a mint gap, a faint ring and the signal's glow */
+  .dx .rhead > .spn-n i {
+    box-shadow:
+      0 0 0 4px var(--mint),
+      0 0 0 6px color-mix(in srgb, var(--spn-c) 35%, transparent),
+      0 0 18px 6px color-mix(in srgb, var(--spn-c0) 45%, transparent);
+  }
+}
+@media (min-width: 768px) and (prefers-reduced-motion: reduce) {
+  .dx .rhead::before {
+    transition: none;
+  }
+}
+.dx.rm .rhead::before {
+  transition: none;
+}
+
 /* Phones (below 768): no spine line or head (and no send light, no seam stub); each line's node
    becomes a small marker inline before its heading (the icon and title move over by it), and the
    DxT node stands at the content's left edge above the Contact heading. The nodes stay in the
@@ -1156,11 +1238,12 @@ body:has(.dx) {
 /* A row: heading band, then the stage (featured card on the line's photo), then the compact
    cards, then the pipeline chips. One column below 1024; a 12-column grid inside each part above. */
 .dx .row {
+  --row-pt: 40px;
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   row-gap: 28px;
-  padding: 40px 0;
+  padding: var(--row-pt) 0;
   border-top: 1px solid var(--line);
 }
 .dx .row:last-child {
@@ -1377,7 +1460,8 @@ body:has(.dx) {
 }
 /* The online pulse's ring (one, on a card ScrollMotion marks .pz; Reduced block: never): drawn at
    its full size, 27px across around the 9px dot with a 2px stroke in the spine's line colour (so the
-   signal that lit the line visibly reaches the card), and scaled up from the dot */
+   signal that lit the line visibly reaches the card), and scaled up from the dot. Its outer edge
+   stops 2px short of the label (.pst's gap is 11px: keep the two in step) */
 .dx .pdot {
   position: relative;
 }
@@ -1651,8 +1735,9 @@ body:has(.dx) {
    the photo on the right columns, the featured card on the left ones, overlapping it by two. */
 @media (min-width: 1024px) {
   .dx .row {
+    --row-pt: 56px;
     row-gap: 32px;
-    padding: 56px 0;
+    padding: var(--row-pt) 0;
   }
   .dx :is(.rhead, .rstage) {
     grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -2346,10 +2431,12 @@ body:has(.dx) {
   font-weight: 700;
   overflow-wrap: anywhere;
 }
+/* the status line: the mark, then the words. The gap clears the online pulse at its full size
+   (the ring reaches 9px past the dot, .pdot::after) by 2px, so the ring never crosses the label */
 .dx .pst {
   display: inline-flex;
   align-items: flex-start;
-  gap: 6px;
+  gap: 11px;
   margin-top: 2px;
   font-size: 14px;
   line-height: 1.4;

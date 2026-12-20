@@ -61,8 +61,23 @@ describe('landing.css: the Contact band', () => {
     expect(tablet).not.toMatch(/--spn-end:/)
   })
 
-  it('after a send the sent card stands where the form card stood: top-aligned in the kept slot', () => {
-    expect(block('.dx .fslot-sent')).toMatch(/justify-content: flex-start;/)
+  it('after a send the slot settles with a white layer behind the card: the form card shrinks into the sent card', () => {
+    // nothing keeps the form's height any more (ContactForm settles the slot with one WAAPI animation)
+    expect(css).not.toMatch(/\.fslot-sent/)
+    expect(block('.dx .fslot-settle')).toMatch(/position: relative;\s*isolation: isolate;/)
+    const layer = block('.dx .fslot-settle::before')
+    // behind the card, the card's white, radius and shadow, its height driven by the slot's
+    expect(layer).toMatch(/z-index: -1;/)
+    expect(layer).toMatch(/height: calc\(var\(--sk, 1\) \* 100% \+ var\(--sc, 0px\)\);/)
+    expect(layer).toMatch(/background: #ffffff;/)
+    expect(layer).toMatch(/border-radius: 32px;/)
+    expect(layer).toMatch(/max-width: 680px;/)
+    const cardShadow = blocks('.dx .sc-c').match(/box-shadow: ([^;]+);/)![1]
+    expect(layer).toContain(`box-shadow: ${cardShadow};`)
+    // the card's own shadow waits while the layer carries it (no shadow on the white below the card)
+    expect(block('.dx .fslot-settle > .sc-c')).toMatch(/box-shadow: none;/)
+    // from 1024 the layer is the card's 640px
+    expect(blocks('@media (min-width: 1024px)')).toMatch(/\.dx \.fslot-settle::before \{\s*max-width: 640px;/)
   })
 
   it('the sent card never fades its white over the charcoal: only its place settles, its words fade in', () => {
@@ -114,6 +129,16 @@ describe('landing.css: the Systems online pulse', () => {
     expect(block('@keyframes dx-pz')).toMatch(/transform: scale\(0\.34\);/)
   })
 
+  it('at its full size the ring stops at least 2px short of the status label (the status line gap)', () => {
+    // the ring's box reaches |inset| past the dot (its last keyframe is scale 1); the label starts
+    // the status line's gap after the dot (featured and compact cards share .pst)
+    const reach = -Number(block('.dx .pdot::after').match(/inset: (-?\d+(?:\.\d+)?)px;/)![1])
+    const gap = Number(block('.dx .pst').match(/gap: (\d+(?:\.\d+)?)px;/)![1])
+    expect(gap - reach).toBeGreaterThanOrEqual(2)
+    // the grow ends at the ring's drawn size (scale 1): dx-pz has a start keyframe only
+    expect(block('@keyframes dx-pz')).not.toMatch(/\bto\b/)
+  })
+
   it('grows on the ease-out while its ink holds on a separate linear track, once', () => {
     const fade = block('@keyframes dx-pz-o')
     expect(fade).toMatch(/40% \{\s*opacity: 0\.6;/)
@@ -122,5 +147,35 @@ describe('landing.css: the Systems online pulse', () => {
     )
     // reduced motion and .rm: never
     expect(block('.dx.rm .pdot::after')).toMatch(/animation: none !important;/)
+  })
+})
+
+describe('landing.css: spine branches (768+)', () => {
+  const at = css.indexOf('/* Branches (768+, where the spine is drawn)')
+  const mq = block('@media (min-width: 768px)', at)
+
+  it('turns each line divider into a branch off the spine, with the node on the junction', () => {
+    expect(at).toBeGreaterThan(0)
+    expect(mq).toMatch(/\.dx \.row \{\s*border-top-color: transparent;/)
+    expect(mq).toMatch(/\.dx \.rhead::before \{[^}]*top: calc\(0px - var\(--row-pt\) - 1px\);[^}]*left: calc\(0px - var\(--spn-g\)\);[^}]*right: 0;/)
+    expect(mq).toMatch(/\.dx \.rhead > \.spn-n \{\s*top: calc\(0px - var\(--row-pt\) - 0\.5px - var\(--spn-nd\) \/ 2\);/)
+    // the divider position comes from the row's own padding token at every width
+    expect(block('.dx .row')).toMatch(/--row-pt: 40px;[\s\S]*padding: var\(--row-pt\) 0;/)
+  })
+
+  it('holds the branch undrawn while its node is dark, then draws it once (no infinite motion)', () => {
+    expect(mq).toMatch(/\.dx \.rhead:has\(> \.spn-n\.off\)::before \{\s*transform: scaleX\(0\);/)
+    expect(mq).toMatch(/transform-origin: left center;/)
+    expect(mq).toMatch(/transition: transform 0\.7s cubic-bezier\(0\.16, 1, 0\.3, 1\) 0\.12s;/)
+    expect(mq).toMatch(/\.dx \.spn-q \.rhead::before \{\s*transition: none;/)
+    expect(mq).not.toMatch(/infinite/)
+  })
+
+  it('draws the branch at once with reduced motion or .rm, and never on phones', () => {
+    expect(block('@media (min-width: 768px) and (prefers-reduced-motion: reduce)')).toMatch(/\.dx \.rhead::before \{\s*transition: none;/)
+    expect(block('.dx.rm .rhead::before')).toMatch(/transition: none;/)
+    // the phone block keeps the inline node and adds no branch
+    const phone = block('@media (max-width: 767px)', css.indexOf('/* Phones (below 768): no spine line or head'))
+    expect(phone).not.toMatch(/rhead::before/)
   })
 })
