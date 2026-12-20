@@ -31,6 +31,14 @@ export const HERO_COPY_DEFAULTS = {
     more: '+{n}',
     moreAria: '{n} more systems. Show the Systems list.',
   },
+  // The hero's two actions. signIn: signed out, to the sign-in page; mySystems: signed in, to the
+  // Systems list (it replaces signIn); talk: both states, to the contact form's heading
+  actions: {
+    signIn: 'Sign in',
+    talk: 'Talk to DxT',
+    mySystems: 'Your systems',
+  },
+  // Retired from the page (the signed-in panel left the hero); kept so stored rows parse
   mine: {
     heading: 'Your systems',
     all: 'See all systems',
@@ -53,6 +61,8 @@ export const SYSTEMS_COPY_DEFAULTS = {
   subtitle: 'Every DxT system in the portal, grouped by business line, with its current status.',
   signedOutNote: 'Sign in to open the systems that are online.',
   signInCta: 'Sign in to open',
+  // The featured card's visible action when signed in (it opens the system in a new tab)
+  openCta: 'Open',
   empty: 'Systems are being added to the portal.',
   emptyLink: 'Talk to DxT',
   openAria: '{name}, {status}. Open: {desc} (opens in a new tab)',
@@ -213,6 +223,7 @@ function heroShape(mode: Mode) {
     legend: textGroup(HERO_COPY_DEFAULTS.legend, mode),
     arc: textGroup(HERO_COPY_DEFAULTS.arc, mode),
     hub: textGroup(HERO_COPY_DEFAULTS.hub, mode),
+    actions: textGroup(HERO_COPY_DEFAULTS.actions, mode),
     mine: textGroup(HERO_COPY_DEFAULTS.mine, mode),
   })
 }

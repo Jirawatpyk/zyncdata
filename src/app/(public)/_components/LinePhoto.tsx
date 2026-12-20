@@ -27,32 +27,34 @@ export function pillarPhoto(icon: string | null | undefined): LinePhotoKey | nul
   }
 }
 
-/** Below 1024 both variants are a full-width 2:1 banner between the line's text and its cards */
-const NARROW = '(min-width: 768px) 704px, calc(100vw - 32px)'
-/** `sizes` per variant: the 3:2 tile under the text (340px column), or the banner in the systems column */
+/**
+ * `sizes` per variant (SHOWCASE-PLAN §3.5). Below 1024 both are full width inside the content (page width
+ * less at least 40px of padding: phones have no spine indent).
+ * - `stage`: the photo a line's featured card overlaps (columns 6-12 from 1024; ~670px at 1440).
+ * - `banner`: a line without a featured card (a business line with no system category, or a line
+ *   with no online system), beside its heading text from 1024.
+ */
 export const LINE_PHOTO_SIZES = {
-  tile: `(min-width: 1024px) 340px, ${NARROW}`,
-  banner: `(min-width: 1024px) 860px, ${NARROW}`,
+  stage: '(min-width: 1280px) 680px, (min-width: 1024px) 520px, calc(100vw - 40px)',
+  banner: '(min-width: 1280px) 680px, (min-width: 1024px) 460px, calc(100vw - 40px)',
 } as const
 
 export interface LinePhotoProps {
   photo: LinePhotoKey
-  /**
-   * `tile`: a line with systems; from 1024 a 3:2 tile under its text in the left column.
-   * `banner`: a line without a system category; from 1024 it fills the systems column.
-   */
+  /** `stage`: behind the line's featured card. `banner`: in the line's heading band. */
   variant: keyof typeof LINE_PHOTO_SIZES
 }
 
 /**
  * A business line's photograph (Server Component). Decorative (alt=""), lazy (below the fold),
- * filling a parent whose box is reserved by CSS (aspect-ratio or min-height), so it never shifts
- * the layout. Radius 24px, a 1px inner hairline and a bottom gradient (landing.css `.lph`).
+ * filling a box reserved by CSS (a height or an aspect-ratio), so it never shifts the layout. A 1px
+ * inner hairline and a bottom gradient sit over it (landing.css `.lph`); where scroll-driven
+ * animations run and motion is allowed, the image drifts ±4% with the scroll (CSS only, `dx-par`).
  */
 export default function LinePhoto({ photo, variant }: LinePhotoProps) {
   const { props } = getImageProps({ src: LINE_PHOTOS[photo], alt: '', fill: true, sizes: LINE_PHOTO_SIZES[variant] })
   return (
-    <div aria-hidden="true" className={cn('lph', variant === 'tile' ? 'lph-tile' : 'lph-banner')} data-line-photo={photo}>
+    <div aria-hidden="true" className={cn('lph', variant === 'stage' ? 'lph-stage' : 'lph-banner')} data-line-photo={photo}>
       {/* eslint-disable-next-line @next/next/no-img-element -- getImageProps (next/image) markup, no client JS */}
       <img {...props} alt="" className="lph-img" />
     </div>

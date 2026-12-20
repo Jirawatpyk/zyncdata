@@ -122,3 +122,15 @@ export function pillarLinkText(url: string, linkLabel: string, visit: string): s
   const domain = url.replace(/^https?:\/\/(www\.)?/i, '').replace(/[/?#].*$/, '')
   return fillTemplate(visit, { domain })
 }
+
+/**
+ * A row's showcase split (SHOWCASE-PLAN §3.1): the first card features only when its status is
+ * exactly 'online' (cards are online first, then display order, so it is the line's first online
+ * system as the admin orders them). Unknown (null) or offline never features. `rest` keeps the
+ * remaining cards in order.
+ */
+export function splitFeatured<S extends RowSystem>(cards: readonly S[]): { featured: S | null; rest: S[] } {
+  const first = cards[0]
+  if (first?.status === 'online') return { featured: first, rest: cards.slice(1) }
+  return { featured: null, rest: cards.slice() }
+}

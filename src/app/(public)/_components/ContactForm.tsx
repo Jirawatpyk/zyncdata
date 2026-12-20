@@ -15,7 +15,7 @@ import {
   type FieldErrors,
 } from './contact-validation'
 import { CONTACT_SENT_EVENT, type ContactSentDetail } from './motion'
-import { CLOSING_HEADING_ID, HERO_FORM_HEADING_ID } from './landing-ids'
+import { CLOSING_HEADING_ID } from './landing-ids'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -34,13 +34,12 @@ const FIELD =
 /** The message: a 22px-radius box that grows with its text (field-sizing) up to 320px, no grip */
 const AREA = 'h-auto rounded-[22px] py-3 leading-normal min-h-32 max-h-80 resize-none'
 /**
- * The hero bar's message: 72px (80 from 640), then one line beside the button from 1024
- * (48px, up to 168px), its height fixed where the browser cannot size it to its text
+ * The DxT form surface: shadcn Card without its default gap and padding. The white card on the
+ * Contact band's charcoal: no edge (the white is the edge), a deep offset shadow under it (the sent
+ * card matches it, landing.css `.sc-c`)
  */
-const HERO_AREA =
-  'min-h-[72px] sm:min-h-20 lg:min-h-12 lg:h-12 lg:py-[11px] lg:max-h-[168px] lg:supports-[field-sizing:content]:h-auto'
-/** The DxT form surface: shadcn Card without its default gap, padding, edge and shadow */
-const SURFACE = 'rounded-[32px] border-0 gap-0 py-0 shadow-none text-left'
+const SURFACE =
+  'w-full max-w-[680px] lg:max-w-[640px] rounded-[32px] border-0 gap-0 py-0 shadow-[0_32px_64px_-28px_rgba(0,0,0,0.7)] text-left'
 
 const INITIAL_STATE: ContactState = { status: 'idle' }
 
@@ -78,12 +77,13 @@ export interface ContactFormCopy {
 }
 
 export interface ContactFormProps {
-  /** Sent with the message (hidden `source` field) and in the `dx:sent` event */
-  source: ContactSource
-  /** Id prefix, exactly as the comp: #h-name, #h-sent (hero) / #c-name, #c-sent (closing) */
-  idPrefix: 'h' | 'c'
-  /** hero: the compact bar with its #talk heading; closing: the stacked card (labelled by #contact-h) */
-  variant: 'hero' | 'closing'
+  /**
+   * Sent with the message (hidden `source` field) and in the `dx:sent` event. The landing has one
+   * form, in the closing section ('hero' stays a stored value of older messages only).
+   */
+  source: Extract<ContactSource, 'closing'>
+  /** Id prefix, exactly as the comp: #c-name, #c-sent (the form is labelled by #contact-h) */
+  idPrefix: 'c'
   copy: ContactFormCopy
   /** Extra classes for the slot wrapper */
   className?: string
@@ -111,7 +111,7 @@ function focusId(id: string) {
 }
 
 /**
- * The landing contact form (hero bar and closing card), with every state of the comp:
+ * The landing contact form (the closing card, the page's only form), with every state of the comp:
  * interactive, invalid (inline errors, first invalid field focused), sending (aria-disabled,
  * no double submit), sent (card focused, "Send another" back to Name), error and rate-limited
  * (with and without a contact email).
@@ -121,10 +121,9 @@ function focusId(id: string) {
  * wrapper keeps the form's height while the sent card shows (no layout jump under the success
  * light) and dispatches a bubbling `dx:sent` event ({ source }) when the message is sent.
  */
-export default function ContactForm({ source, idPrefix, variant, copy, className }: ContactFormProps) {
+export default function ContactForm({ source, idPrefix, copy, className }: ContactFormProps) {
   const [state, formAction, isPending] = useActionState(submitContact, INITIAL_STATE)
   const { form } = copy
-  const hero = variant === 'hero'
   const id = (suffix: string) => `${idPrefix}-${suffix}`
 
   // "Send another message" returns to an empty form: the action state cannot go back to idle,
@@ -179,7 +178,7 @@ export default function ContactForm({ source, idPrefix, variant, copy, className
 
   // Keep the slot's height for the sent card (no layout jump under the success light). Measured
   // once the sending render has committed: inline errors and an earlier error alert are gone by then.
-  // The exact fractional height: offsetHeight rounds, and a rounded-up slot grows the hero.
+  // The exact fractional height: offsetHeight rounds, and a rounded-up slot grows the section.
   useLayoutEffect(() => {
     if (isPending && rootRef.current) setSlotHeight(rootRef.current.getBoundingClientRect().height)
   }, [isPending])
@@ -301,8 +300,8 @@ export default function ContactForm({ source, idPrefix, variant, copy, className
         {name === 'message' ? (
           <Textarea
             {...shared}
-            className={cn(FIELD, AREA, hero && HERO_AREA)}
-            rows={hero ? 2 : 4}
+            className={cn(FIELD, AREA)}
+            rows={4}
             maxLength={CONTACT_LIMITS.messageMax}
             placeholder={placeholder}
           />
@@ -325,11 +324,11 @@ export default function ContactForm({ source, idPrefix, variant, copy, className
     )
   }
 
-  // Submit: the DxT primary pill (full width in the phone bar); aria-disabled, never disabled
+  // Submit: the DxT primary pill; aria-disabled, never disabled
   const button = (
     <Button
       type="submit"
-      className={dxButton({ className: cn('prs', hero ? 'w-full sm:w-auto' : 'ml-auto') })}
+      className={dxButton({ className: 'prs ml-auto' })}
       aria-disabled={busy}
     >
       {busy && <span className="spin fspin" aria-hidden="true" />}
@@ -374,50 +373,33 @@ export default function ContactForm({ source, idPrefix, variant, copy, className
   return (
     <div
       ref={rootRef}
-      className={cn('light', hero ? 'fslot-h' : 'fslot-c', keepHeight && 'fslot-sent', className)}
+      className={cn('light fslot-c', keepHeight && 'fslot-sent', className)}
       style={keepHeight ? { minHeight: slotHeight } : undefined}
     >
       {!sent && (
         <>
-          <Card className={cn(SURFACE, hero ? 'fw' : 'mx-auto w-full max-w-[680px]')}>
+          <Card className={SURFACE}>
             <form
-              className={hero ? 'fbar' : 'cform'}
-              aria-labelledby={hero ? HERO_FORM_HEADING_ID : CLOSING_HEADING_ID}
+              className="cform"
+              aria-labelledby={CLOSING_HEADING_ID}
               action={formAction}
               onSubmit={handleSubmit}
               noValidate
             >
-              {hero && (
-                <h2 id={HERO_FORM_HEADING_ID} className="fh fht">
-                  {form.heading}
-                </h2>
-              )}
-              {hero ? (
-                <>
-                  {field('name')}
-                  {field('email', 'f2')}
-                  {field('message', 'f3')}
-                  {hidden}
-                  <div className="fa">{button}</div>
-                </>
-              ) : (
-                <>
-                  <div className="cgrid">
-                    {field('name')}
-                    {field('email')}
-                  </div>
-                  {field('message')}
-                  {hidden}
-                  <div className="cact">
-                    {form.requiredNote && <span className="creq">{form.requiredNote}</span>}
-                    {button}
-                  </div>
-                </>
-              )}
+              <div className="cgrid">
+                {field('name')}
+                {field('email')}
+              </div>
+              {field('message')}
+              {hidden}
+              <div className="cact">
+                {form.requiredNote && <span className="creq">{form.requiredNote}</span>}
+                {button}
+              </div>
             </form>
           </Card>
           {failed && (
-            <p role="alert" className={cn('pop falert', hero ? 'fw' : 'falert-c')}>
+            <p role="alert" className="pop falert falert-c">
               {errorParts ? (
                 <>
                   {errorParts[0]}
@@ -431,19 +413,11 @@ export default function ContactForm({ source, idPrefix, variant, copy, className
               )}
             </p>
           )}
-          {hero ? (
-            <p className="fw dk fnote fnote-h">
-              {form.requiredNote && <span>{form.requiredNote}</span>}
+          {(replySpan || privacySpan) && (
+            <p className="dk fnote">
               {replySpan}
               {privacySpan}
             </p>
-          ) : (
-            (replySpan || privacySpan) && (
-              <p className="dk fnote">
-                {replySpan}
-                {privacySpan}
-              </p>
-            )
           )}
         </>
       )}
@@ -453,7 +427,7 @@ export default function ContactForm({ source, idPrefix, variant, copy, className
           role="group"
           aria-labelledby={id('sent-t')}
           tabIndex={-1}
-          className={cn('pop scard sc', hero ? 'fw' : 'sc-c')}
+          className="scard sc sc-c"
         >
           <span aria-hidden="true" className="ck ckm">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1B2329" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">

@@ -4,10 +4,10 @@ import { createRef } from 'react'
 import {
   HL_MS,
   HL_OUT_MS,
-  arcStrokeWidth,
+  SEND_PULSE,
+  WAVE_END_MS,
   clearHighlight,
   highlight,
-  isPhoneLayout,
   onReducedMotionChange,
   reducedMotionNow,
   useCalm,
@@ -71,21 +71,13 @@ describe('motion helpers', () => {
     q.flip(false)
     expect(seen).toHaveLength(1)
   })
+})
 
-  it('isPhoneLayout: narrow, or short below 1280', () => {
-    expect(isPhoneLayout(767, 900)).toBe(true)
-    expect(isPhoneLayout(768, 900)).toBe(false)
-    expect(isPhoneLayout(1000, 450)).toBe(true)
-    expect(isPhoneLayout(1280, 450)).toBe(false)
+describe('shared motion constants', () => {
+  it('the hub wave ends 4.8s after load; a send pulse is one 900ms ring to 1.7x from 0.55 opacity', () => {
+    expect(WAVE_END_MS).toBe(4800)
+    expect(SEND_PULSE).toEqual({ ms: 900, scale: 1.7, opacity: 0.55 })
   })
-
-  it('arcStrokeWidth: 10 on phones, else 2.1% of the width within 16-30', () => {
-    expect(arcStrokeWidth(390, true)).toBe(10)
-    expect(arcStrokeWidth(768, false)).toBe(16)
-    expect(arcStrokeWidth(1024, false)).toBe(22)
-    expect(arcStrokeWidth(1920, false)).toBe(30)
-  })
-
 })
 
 describe('highlight', () => {

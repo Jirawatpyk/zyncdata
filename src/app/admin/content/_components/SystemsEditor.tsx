@@ -28,6 +28,7 @@ const SECTION_FIELDS: Field[] = [
   { name: 'subtitle', label: 'Subtitle', multiline: true },
   { name: 'signedOutNote', label: 'Signed-out note', hint: 'Shown above the list to visitors who are not signed in, next to the Sign in link.' },
   { name: 'signInCta', label: 'Card action when signed out' },
+  { name: 'openCta', label: 'Featured card action (signed in)', hint: 'The button on each business line\'s featured system; it opens the system in a new tab.' },
   { name: 'newTab', label: 'New-tab notice (screen readers)' },
 ]
 

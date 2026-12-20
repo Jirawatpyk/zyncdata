@@ -31,7 +31,6 @@ function renderForm({ copy, ...props }: Options = {}) {
     <ContactForm
       source="closing"
       idPrefix="c"
-      variant="closing"
       copy={{ form, replyTime: '', privacyUrl: '', contactEmail: undefined, ...copy }}
       {...props}
     />,
@@ -52,22 +51,12 @@ beforeEach(() => {
 
 describe('ContactForm', () => {
   describe('markup', () => {
-    it('hero: the #talk heading names the bar form, with h- ids', () => {
-      renderForm({ source: 'hero', idPrefix: 'h', variant: 'hero' })
-      const heading = screen.getByRole('heading', { level: 2, name: 'Talk to DxT' })
-      expect(heading).toHaveAttribute('id', 'talk')
-      expect(screen.getByRole('form', { name: 'Talk to DxT' })).toHaveClass('fbar')
-      expect(screen.getByLabelText(/^Name/)).toHaveAttribute('id', 'h-name')
-      expect(screen.getByLabelText(/^Work email/)).toHaveAttribute('id', 'h-email')
-      expect(screen.getByLabelText(/^What do you need/)).toHaveAttribute('id', 'h-message')
-    })
-
     it('shadcn parts: the form sits in a Card, fields are Input/Textarea/Label, the submit is the dxPrimary Button', () => {
-      const { container } = renderForm({ source: 'hero', idPrefix: 'h', variant: 'hero' })
+      const { container } = renderForm()
       const card = container.querySelector('[data-slot="card"]')!
       expect(card.querySelector('form')).not.toBeNull()
-      expect(card).toHaveClass('rounded-[32px]', 'border-0', 'gap-0', 'py-0', 'shadow-none', 'fw')
-      for (const id of ['h-name', 'h-email']) {
+      expect(card).toHaveClass('rounded-[32px]', 'gap-0', 'py-0')
+      for (const id of ['c-name', 'c-email']) {
         const el = document.getElementById(id)!
         expect(el).toHaveAttribute('data-slot', 'input')
         // 16px at every width (no md:text-sm), the shadcn ring off, invalid in #b42318
@@ -75,10 +64,11 @@ describe('ContactForm', () => {
         expect(el).not.toHaveClass('md:text-sm')
         expect(el).not.toHaveClass('fld')
       }
-      const msg = document.getElementById('h-message')!
+      const msg = document.getElementById('c-message')!
       expect(msg).toHaveAttribute('data-slot', 'textarea')
-      expect(msg).toHaveClass('rounded-[22px]', 'resize-none', 'max-h-80', 'lg:min-h-12')
-      expect(container.querySelector('label[for="h-name"]')).toHaveAttribute('data-slot', 'label')
+      expect(msg).toHaveClass('rounded-[22px]', 'resize-none', 'max-h-80', 'min-h-32')
+      expect(msg).toHaveAttribute('rows', '4')
+      expect(container.querySelector('label[for="c-name"]')).toHaveAttribute('data-slot', 'label')
       const submit = submitButton()
       expect(submit).toHaveAttribute('data-slot', 'button')
       expect(submit).toHaveAttribute('type', 'submit')
@@ -87,12 +77,19 @@ describe('ContactForm', () => {
       expect(submit).not.toHaveAttribute('disabled')
     })
 
-    it('closing: the Card is the centred 680px surface and the submit sits right', () => {
+    it('the Card is the white card on the dark Contact band: no edge, a deep offset shadow, 680px wide (640 from 1024), left-aligned; the submit sits right', () => {
       const { container } = renderForm()
-      expect(container.querySelector('[data-slot="card"]')).toHaveClass('mx-auto', 'max-w-[680px]')
+      const card = container.querySelector('[data-slot="card"]')!
+      expect(card).toHaveClass('w-full', 'max-w-[680px]', 'lg:max-w-[640px]', 'border-0', 'rounded-[32px]')
+      expect(card).toHaveClass('shadow-[0_32px_64px_-28px_rgba(0,0,0,0.7)]')
+      expect(card).not.toHaveClass('mx-auto', 'border', 'shadow-none', 'shadow-sm')
       expect(submitButton()).toHaveClass('ml-auto')
-      expect(document.getElementById('c-message')).toHaveClass('min-h-32')
-      expect(document.getElementById('c-message')).not.toHaveClass('lg:min-h-12')
+    })
+
+    it('has one variant only: no hero bar, heading or h- ids', () => {
+      const { container } = renderForm()
+      expect(container.querySelector('.fbar, .fslot-h, .fnote-h, #talk, [id^="h-"]')).toBeNull()
+      expect(container.firstElementChild).toHaveClass('light', 'fslot-c')
     })
 
     it('closing: the form is named by #contact-h and has no heading of its own', () => {
@@ -116,8 +113,8 @@ describe('ContactForm', () => {
     })
 
     it('posts a hidden source and a honeypot that people, autofill and assistive tech skip', () => {
-      const { container } = renderForm({ source: 'hero', idPrefix: 'h', variant: 'hero' })
-      expect(container.querySelector('input[type=hidden][name=source]')).toHaveValue('hero')
+      const { container } = renderForm()
+      expect(container.querySelector('input[type=hidden][name=source]')).toHaveValue('closing')
       expect(container.querySelector('input[name=company]')).toBeNull()
       const trap = container.querySelector(`input[name=${CONTACT_HONEYPOT_FIELD}]`)!
       expect(trap).toHaveAttribute('tabindex', '-1')
@@ -138,7 +135,7 @@ describe('ContactForm', () => {
 
   describe('notes', () => {
     it('hides the reply note while contact.replyTime is empty', () => {
-      renderForm({ source: 'hero', idPrefix: 'h', variant: 'hero' })
+      renderForm()
       expect(screen.getByText('* Required')).toBeInTheDocument()
       expect(screen.queryByText(/We reply within/)).not.toBeInTheDocument()
     })
@@ -146,6 +143,11 @@ describe('ContactForm', () => {
     it('shows the reply note with the reply time filled in', () => {
       renderForm({ copy: { replyTime: '2 working days' } })
       expect(screen.getByText('We reply within 2 working days.')).toBeInTheDocument()
+      // the notes sit on the dark Contact band outside the card: the dark recipe (.dk: light ink,
+      // white links, the accent focus ring) inside the form's .light slot
+      const notes = screen.getByText('We reply within 2 working days.').closest('p')!
+      expect(notes).toHaveClass('dk', 'fnote')
+      expect(notes.closest('.light')).toHaveClass('fslot-c')
     })
 
     it('shows the privacy lead and link only with both a URL and link text', () => {
@@ -300,10 +302,11 @@ describe('ContactForm', () => {
       expect(card.querySelector('.ck')).toBeInTheDocument()
     })
 
-    it('hero: the card is #h-sent', async () => {
-      const { card } = await send({ source: 'hero', idPrefix: 'h', variant: 'hero' })
-      expect(card).toHaveAttribute('id', 'h-sent')
-      await waitFor(() => expect(card).toHaveFocus())
+    it('the sent card is the form card\'s white on the dark band (.sc-c: its radius and shadow)', async () => {
+      const { card } = await send()
+      expect(card).toHaveClass('scard', 'sc', 'sc-c')
+      // its own entrance (landing.css .sc-c: the white never fades), not the generic fade-in .pop
+      expect(card).not.toHaveClass('pop')
     })
 
     it('says when we reply once contact.replyTime is set', async () => {
@@ -324,10 +327,10 @@ describe('ContactForm', () => {
     it('dispatches a bubbling dx:sent event with the source', async () => {
       const onSent = vi.fn()
       document.addEventListener('dx:sent', onSent)
-      await send({ source: 'hero', idPrefix: 'h', variant: 'hero' })
+      await send()
       document.removeEventListener('dx:sent', onSent)
       expect(onSent).toHaveBeenCalledTimes(1)
-      expect((onSent.mock.calls[0][0] as CustomEvent).detail).toEqual({ source: 'hero' })
+      expect((onSent.mock.calls[0][0] as CustomEvent).detail).toEqual({ source: 'closing' })
     })
 
     it('"Send another message" brings back an empty form and focuses Name', async () => {
@@ -353,7 +356,7 @@ describe('ContactForm', () => {
       })
       const { user, container } = await send()
       const slot = container.querySelector<HTMLElement>('.light')!
-      // fractional, not rounded: a rounded-up slot would grow the hero by a pixel
+      // fractional, not rounded: a rounded-up slot would grow the section by a pixel
       expect(slot.style.minHeight).toBe('421.625px')
       expect(slot).toHaveClass('fslot-sent')
       await user.click(screen.getByRole('button', { name: form.sendAnother }))
@@ -368,7 +371,7 @@ describe('ContactForm', () => {
       render(
         <>
           <button type="button">Elsewhere</button>
-          <ContactForm source="closing" idPrefix="c" variant="closing" copy={{ form, replyTime: '', privacyUrl: '' }} />
+          <ContactForm source="closing" idPrefix="c" copy={{ form, replyTime: '', privacyUrl: '' }} />
         </>,
       )
       await fillValid(user)
@@ -517,7 +520,7 @@ describe('ContactForm', () => {
       const { container } = render(
         <main>
           <h2 id="contact-h">Contact DxT</h2>
-          <ContactForm source="closing" idPrefix="c" variant="closing" copy={{ form, replyTime: '', privacyUrl: '' }} />
+          <ContactForm source="closing" idPrefix="c" copy={{ form, replyTime: '', privacyUrl: '' }} />
         </main>,
       )
       expect(await axe(container)).toHaveNoViolations()
@@ -528,11 +531,6 @@ describe('ContactForm', () => {
       await fillValid(user)
       await user.click(submitButton())
       await screen.findByRole('group')
-      expect(await axe(container)).toHaveNoViolations()
-    })
-
-    it('hero variant has no axe violations', async () => {
-      const { container } = renderForm({ source: 'hero', idPrefix: 'h', variant: 'hero' })
       expect(await axe(container)).toHaveNoViolations()
     })
   })

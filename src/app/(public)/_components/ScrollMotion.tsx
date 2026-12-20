@@ -2,73 +2,100 @@
 
 import { useEffect } from 'react'
 import { SYSTEMS_SECTION_ID } from './landing-ids'
-import { EASE_OUT, onReducedMotionChange, reducedMotionNow } from './motion'
+import { isStale } from './check-age'
+import { EASE_OUT, WAVE_END_MS, onReducedMotionChange, reducedMotionNow } from './motion'
+import { attachSpine } from './spine-motion'
 
-/** A row armed for its reveal: its columns wait hidden (landing.css `.rv0 > div`) */
+/** A row armed for its reveal: its parts wait hidden (landing.css `.rv0 > *`) */
 const ARMED = 'rv0'
 /** IntersectionObserver never reported: show everything */
 const IO_FALLBACK_MS = 1500
 
-/** Rise and fade an element in once (WAAPI; the first frame holds through the delay) */
-function rise(el: Element | null | undefined, y: number, duration: number, delay: number) {
+/** The row reveal (SHOWCASE-PLAN §3.7): rise, duration, the step between items and their last start */
+export const REVEAL = { y: 12, ms: 400, step: 60, startCap: 300 } as const
+/** Where the compact cards and chips start after the heading (the featured card starts at one step) */
+const LIST_START = 2 * REVEAL.step
+
+/** The online pulse: a card must be this visible, and cards in one row pulse this far apart (cap) */
+export const PULSE = { visible: 0.6, step: 60, cap: 300 } as const
+/** A card that has pulsed (landing.css runs `dx-pz` on its dot once) */
+const PULSED = 'pz'
+
+/** Rise (or only fade, y = 0) an element in once (WAAPI; the first frame holds through the delay) */
+function rise(el: Element | null | undefined, y: number, delay: number) {
   if (!el || typeof (el as HTMLElement).animate !== 'function') return
-  ;(el as HTMLElement).animate([{ opacity: 0, transform: `translateY(${y}px)` }, { opacity: 1, transform: 'none' }], {
-    duration,
-    delay,
-    easing: EASE_OUT,
-    fill: 'backwards',
-  })
+  ;(el as HTMLElement).animate(
+    [{ opacity: 0, transform: y ? `translateY(${y}px)` : 'none' }, { opacity: 1, transform: 'none' }],
+    { duration: REVEAL.ms, delay, easing: EASE_OUT, fill: 'backwards' },
+  )
 }
 
+/** A row's live online cards (never offline, unknown or coming soon: chips have no dot) */
+const onlineCards = (row: Element) =>
+  Array.from(row.querySelectorAll<HTMLElement>('a.lv')).filter((a) => {
+    const dot = a.querySelector('.pdot')
+    return !!dot && !dot.classList.contains('d-off') && !dot.classList.contains('d-unk')
+  })
+
 /**
- * Scroll motion for the Systems section (comp stage 2, LandingC.dc.html). Renders nothing and
- * receives no data: the rail, its tip light, the row nodes and the rows are server-rendered in
- * their finished state (no JS, reduced motion: complete and static). Once mounted it
- * - picks the rail mode: `.rl` (CSS view timelines draw the rail, move the tip light and light
- *   each row's node; landing.css already runs them before hydration wherever the `scripting`
- *   media feature reports scripts, so `.rl` matters only where it does not) or `.rj` (the same
- *   from a rAF-throttled scroll progress, only while the section is near the viewport, for
- *   browsers without animation-timeline);
- * - arms (hides) the rows that start below the fold and reveals each once as it enters view
- *   (its top 10% above the viewport's bottom edge):
- *   the pillar column, then the live cards, then the pipeline chips (35ms apart, 300ms cap).
- *   Never replays; focus entering an armed row (keyboard, or a hub node sending focus to its
- *   card) reveals it at once; if IntersectionObserver never reports, everything shows after 1.5s.
+ * Scroll motion for the Systems section. Renders nothing and receives no data: the spine, its
+ * nodes and the rows are server-rendered in their finished state (no JS, reduced motion: complete
+ * and static). Once mounted it
+ * - attaches the spine (`attachSpine`): the line grows with the scroll and each business line's
+ *   node lights once as the head reaches it;
+ * - arms (hides) the rows that start below the fold and reveals each once as it enters view (its
+ *   top 10% above the viewport's bottom edge): the heading band and the stage photo, then the
+ *   featured card one step later, then the compact cards and the pipeline chips, each 400ms with a
+ *   12px rise, at most 60ms apart, every start within 300ms (all done by 700ms at any count).
+ *   Never replays; focus entering an armed row (keyboard, or a hub node sending focus to its card)
+ *   reveals it at once; if IntersectionObserver never reports, everything shows after 1.5s;
+ * - gives each live online card one soft pulse of its status dot: a line's node lighting arms its
+ *   online cards, and each pulses once when it is at least 60% in view and its own reveal has
+ *   landed (the featured card at 460ms, each compact card at its own start + 400ms; 60ms apart in
+ *   a row, 300ms cap; a card of a row still waiting for its reveal pulses after the reveal). Lines already lit at mount arm when the hero's wave has ended (WAVE_END_MS after load).
+ *   No pulse with stale data (`data-latest` over 12 hours old), reduced motion or `.rm`.
  */
 export default function ScrollMotion() {
   useEffect(() => {
     const s = document.getElementById(SYSTEMS_SECTION_ID)
     if (!s) return
     const all = (q: string, e: ParentNode = s) => Array.from(e.querySelectorAll<HTMLElement>(q))
-    const rails = all('.rail')
-    const heads = all('.rh')
-    const nodes = all('.rn')
-    const reduced = (now = reducedMotionNow()) => now || !!s.closest('.rm')
+    const reduced = () => reducedMotionNow() || !!s.closest('.rm')
     const hasIO = typeof IntersectionObserver !== 'undefined'
+    const spineLine = s.querySelector<HTMLElement>(':scope > .spn')
 
     // ── Rows: armed once, revealed once ──────────────────────────────────
     const pend = new Set<Element>()
+    /** When each risen element (a card or its wrapper) lands, page time: its card pulses after it */
+    const landsAt = new Map<Element, number>()
+    /** Online cards seen while their row still waited for its reveal: they pulse once it lands */
+    const waiting = new Map<Element, HTMLElement[]>()
     let rowIO: IntersectionObserver | null = null
     const show = (row: Element, now: boolean) => {
       if (!pend.delete(row)) return
       rowIO?.unobserve(row)
       row.classList.remove(ARMED)
-      if (now) return
-      const [col, body] = all(':scope > div', row)
-      rise(col, 16, 560, 0)
-      let d = 80
-      for (const c of Array.from(body?.children ?? [])) {
-        if (c.classList.contains('pipe')) {
-          const chips = all('li', c)
-          const st = chips.length > 1 ? Math.min(35, 300 / (chips.length - 1)) : 0
-          rise(c.firstElementChild, 8, 400, d)
-          chips.forEach((li, i) => rise(li, 8, 400, d + 40 + i * st))
-        } else {
-          for (const li of c.classList.contains('plist') ? all(':scope > li', c) : [c]) {
-            rise(li, 16, 520, d)
-            d = Math.min(d + 70, 300)
-          }
+      if (!now) {
+        const t0 = performance.now()
+        const go = (el: Element | null | undefined, y: number, delay: number) => {
+          if (!el) return
+          landsAt.set(el, t0 + delay + REVEAL.ms)
+          rise(el, y, delay)
         }
+        go(row.querySelector(':scope > .rhead'), REVEAL.y, 0)
+        go(row.querySelector(':scope > .rstage > .lph'), 0, 0)
+        go(row.querySelector(':scope > .rstage > .sfw'), REVEAL.y, REVEAL.step)
+        const items = [
+          ...all(':scope > .plist > *', row),
+          ...all(':scope > .pipe > .plbl, :scope > .pipe > .pul > li', row),
+        ]
+        const st = Math.min(REVEAL.step, (REVEAL.startCap - LIST_START) / Math.max(1, items.length - 1))
+        items.forEach((el, i) => go(el, REVEAL.y, LIST_START + i * st))
+      }
+      const seen = waiting.get(row)
+      if (seen) {
+        waiting.delete(row)
+        pulseCards(seen, row)
       }
     }
     const showAll = () => Array.from(pend).forEach((r) => show(r, true))
@@ -77,63 +104,82 @@ export default function ScrollMotion() {
       if (row) show(row, false)
     }
 
-    // ── Rail: scroll-linked (CSS view timeline, or rAF progress) ──────────
-    let near = false
-    let frame = 0
-    let tops: number[] = []
-    /** Where the rail starts in the section (landing.css --rt): progress 0 is the line there */
-    let railTop = 0
-    const measure = () => {
-      const t = s.getBoundingClientRect().top
-      tops = nodes.map((n) => n.getBoundingClientRect().top - t)
-      railTop = rails[0]?.offsetTop ?? 0
+    // ── Online pulse: armed by the line's node, fired by the card's own visibility ──
+    const latest = s.dataset.latest
+    const pulseOff = () => reduced() || isStale(latest, Date.now())
+    const timers = new Set<ReturnType<typeof setTimeout>>()
+    const later = (fn: () => void, ms: number) => {
+      const t = setTimeout(() => {
+        timers.delete(t)
+        fn()
+      }, ms)
+      timers.add(t)
     }
-    const railJs = () => {
-      frame = 0
-      if (!s.classList.contains('rj')) return
-      const r = s.getBoundingClientRect()
-      const k = window.innerHeight * 0.65
-      const v = Math.max(0, Math.min(1, (k - r.top - railTop) / (r.height - railTop || 1)))
-      rails.forEach((e) => (e.style.transform = `scaleY(${v.toFixed(4)})`))
-      heads.forEach((e) => (e.style.transform = `translateY(${((v - 1) * 100).toFixed(2)}%)`))
-      nodes.forEach((e, i) => e.classList.toggle('off', r.top + (tops[i] ?? 0) > k))
+    const armedRows = new Set<Element>()
+    let cardIO: IntersectionObserver | null = null
+    /** Per row: when its first pulse was scheduled and its latest one (page time, ms) */
+    const slots = new Map<Element, { first: number; last: number }>()
+    /** When a card has landed: its own reveal's end (the card or its wrapper), now if it never rose */
+    const landedAt = (c: HTMLElement, row: Element) => {
+      for (let el: Element | null = c; el && el !== row; el = el.parentElement) {
+        const t = landsAt.get(el)
+        if (t !== undefined) return t
+      }
+      return -Infinity
     }
-    const onScroll = () => {
-      if (!frame && near && s.classList.contains('rj')) frame = requestAnimationFrame(railJs)
+    function pulseCards(cards: HTMLElement[], row: Element) {
+      // a row still waiting for its reveal: its cards are not on screen yet, they pulse after it
+      if (pend.has(row)) {
+        waiting.set(row, [...(waiting.get(row) ?? []), ...cards])
+        return
+      }
+      const now = performance.now()
+      for (const c of cards) {
+        // each card pulses as its own reveal lands (the featured card first); cards of one row stay
+        // one step apart, whichever report they arrive in, within the cap
+        const landed = Math.max(now, landedAt(c, row))
+        const slot = slots.get(row)
+        const at = slot ? Math.min(Math.max(landed, slot.last + PULSE.step), slot.first + PULSE.cap) : landed
+        slots.set(row, { first: slot?.first ?? at, last: at })
+        const go = () => {
+          if (!pulseOff()) c.classList.add(PULSED)
+        }
+        if (at > now) later(go, at - now)
+        else go()
+      }
     }
-    /** `rmNow`: the reduced-motion preference when it has just changed (else read live) */
-    const mode = (rmNow?: boolean) => {
-      const rd = reduced(rmNow)
-      const css = !rd && typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('animation-timeline: view()')
-      s.classList.toggle('rl', css)
-      s.classList.toggle('rj', !rd && !css)
-      if (rd) {
-        rails.concat(heads).forEach((e) => (e.style.transform = ''))
-        nodes.forEach((e) => e.classList.remove('off'))
-        showAll()
-      } else onScroll()
+    const armRow = (row: Element | null) => {
+      if (!row || armedRows.has(row) || pulseOff() || !hasIO) return
+      armedRows.add(row)
+      const cards = onlineCards(row).filter((c) => !c.classList.contains(PULSED))
+      if (!cards.length) return
+      cardIO ??= new IntersectionObserver(
+        (es) => {
+          const seen = new Map<Element, HTMLElement[]>()
+          for (const e of es) {
+            if (!e.isIntersecting || e.intersectionRatio < PULSE.visible) continue
+            const c = e.target as HTMLElement
+            cardIO?.unobserve(c)
+            const r = c.closest('.row')!
+            seen.set(r, [...(seen.get(r) ?? []), c])
+          }
+          seen.forEach(pulseCards)
+        },
+        { threshold: PULSE.visible },
+      )
+      cards.forEach((c) => cardIO!.observe(c))
     }
 
-    const onResize = () => {
-      measure()
-      onScroll()
-    }
-
-    const visIO = hasIO
-      ? new IntersectionObserver(
-          (es) => {
-            near = es[es.length - 1].isIntersecting
-            onScroll()
-          },
-          { rootMargin: '100% 0px' },
-        )
-      : null
-    if (visIO) visIO.observe(s)
-    else near = true
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null
-    ro?.observe(s)
-    measure()
-    mode()
+    const detachSpine = attachSpine(s, {
+      start: () => spineLine?.offsetTop ?? 0,
+      end: () => s.getBoundingClientRect().height,
+      onLit: (node) => armRow(node.closest('.row')),
+      atMount: (lit) => {
+        const rows = lit.map((n) => n.closest('.row')).filter(Boolean)
+        if (!rows.length || pulseOff()) return
+        later(() => rows.forEach(armRow), Math.max(0, WAVE_END_MS - performance.now()))
+      },
+    })
 
     // Arm only the rows wholly below the fold (only with motion and IntersectionObserver). A row
     // already on screen at mount is never hidden after being painted, even one in the bottom 10%
@@ -162,26 +208,27 @@ export default function ScrollMotion() {
       }, IO_FALLBACK_MS)
     }
 
-    window.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('resize', onScroll)
     s.addEventListener('focusin', onFocus)
-    // The visitor switches reduced motion on (or off) mid-session
-    const offReduced = onReducedMotionChange(mode)
+    // Reduced motion switched on mid-session: show every waiting row, drop every waiting pulse
+    const offReduced = onReducedMotionChange((rm) => {
+      if (!rm) return
+      waiting.clear()
+      showAll()
+      timers.forEach(clearTimeout)
+      timers.clear()
+      cardIO?.disconnect()
+    })
     return () => {
       clearTimeout(fallback)
-      cancelAnimationFrame(frame)
+      timers.forEach(clearTimeout)
       rowIO?.disconnect()
-      visIO?.disconnect()
-      ro?.disconnect()
-      window.removeEventListener('scroll', onScroll)
-      window.removeEventListener('resize', onScroll)
+      cardIO?.disconnect()
       s.removeEventListener('focusin', onFocus)
       offReduced()
+      detachSpine()
       // Back to the finished, static look (a remount arms afresh)
+      waiting.clear()
       showAll()
-      s.classList.remove('rl', 'rj')
-      rails.concat(heads).forEach((e) => (e.style.transform = ''))
-      nodes.forEach((e) => e.classList.remove('off'))
     }
   }, [])
   return null

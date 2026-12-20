@@ -124,7 +124,7 @@ export default function HeroHub({ systems, copy }: HeroHubProps) {
         >
           {beams('phone')}
         </svg>
-        {/* The beam lights and the hero-form pulse (Motion); nothing renders while calm */}
+        {/* The beam lights (Motion); nothing renders while calm */}
         <HubLights latestAt={latestAt} />
         <div aria-hidden="true" className="hub-core">
           <DxtWordmark />

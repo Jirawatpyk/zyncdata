@@ -15,7 +15,7 @@ export interface LogoFrameProps {
 }
 
 /**
- * One frame for every system logo (cards, "Your systems" pills, hub nodes): a white rounded
+ * One frame for every system logo (cards and hub nodes): a white rounded
  * square of `--lf` (default 48px) with a 1px edge and a padded, contained logo, so tiny and
  * oversized logos read at the same weight. A system without a logo gets a monogram in the same
  * geometry: its initial in the accent on the charcoal.

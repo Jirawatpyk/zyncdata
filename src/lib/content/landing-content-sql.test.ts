@@ -130,13 +130,16 @@ describe('20261219000001_landing_redesign_content.sql', () => {
   })
 
   it('merges the schema defaults for every section', () => {
-    // Keys added after this migration shipped (the hero hub: legend.stale, hub.*) are not in it:
-    // stored rows without them read as their defaults (heroContentSchema), with no data change
-    const { statement, hub, ...heroGroups } = HERO_COPY_DEFAULTS
+    // Keys added after this migration shipped (the hero hub: legend.stale, hub.*; the hero
+    // actions: actions.*) are not in it: stored rows without them read as their defaults
+    // (heroContentSchema), with no data change. The same for systems.openCta (systemsContentSchema)
+    const { statement, hub, actions, ...heroGroups } = HERO_COPY_DEFAULTS
     const { stale, ...legendAtMigration } = heroGroups.legend
-    const { heading, subtitle, ...systemsRest } = SYSTEMS_COPY_DEFAULTS
+    const { heading, subtitle, openCta, ...systemsRest } = SYSTEMS_COPY_DEFAULTS
 
+    expect(openCta).toBeDefined()
     expect(hub).toBeDefined()
+    expect(actions).toBeDefined()
     expect(stale).toBeDefined()
     expect(patch('hero')?.first).toEqual({ ...heroGroups, legend: legendAtMigration })
     expect(heroContentSchema.parse({ title: 'T', subtitle: 'S', description: 'D', ...patch('hero')?.first })).toMatchObject(HERO_COPY_DEFAULTS)

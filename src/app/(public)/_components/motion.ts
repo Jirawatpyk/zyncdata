@@ -2,9 +2,9 @@
  * Small shared motion helpers for the landing islands (client islands only import this module).
  * One motion library and one reduced-motion source:
  * - Motion (`motion/react`, LazyMotion + `m`, features loaded async) runs the JS-driven motion: the
- *   hub's entrance-wave and hover lights, the hero-form pulse, and the closing bowl's draw and
- *   success light.
- * - The one exception is the Systems rail and once-only row reveal (ScrollMotion: IO + WAAPI),
+ *   hub's entrance-wave and hover lights, and the contact send's light and pulse (ContactSpine).
+ * - The one exception is the spine and the Systems once-only row reveal and pulse (spine-motion,
+ *   ScrollMotion: IO + WAAPI + CSS),
  *   a PHASE3 must-keep with no Motion equivalent that is lighter (PREMIUM-PLAN §3.1).
  * - Reduced motion everywhere reads Motion's own live state (`reducedMotionNow`, the value
  *   MotionConfig reducedMotion="user" uses), and changes arrive through `onReducedMotionChange`.
@@ -22,6 +22,14 @@ export const EASE_OUT = 'cubic-bezier(.16,1,.3,1)'
 export const EASE_OUT_CURVE = [0.16, 1, 0.3, 1] as const
 /** A light's ease along its path (in, then out) */
 export const LIGHT_CURVE = [0.45, 0, 0.3, 1] as const
+
+/**
+ * The hub's entrance wave has finished by this time (ms after load): HubLights times its wave to
+ * it, and later motion that must follow the wave (the Systems online-dot pulse) waits for it.
+ */
+export const WAVE_END_MS = 4800
+/** A send's pulse: one ring out of a core, scale 1 -> scale, opacity -> 0, over ms */
+export const SEND_PULSE = { ms: 900, scale: 1.7, opacity: 0.55 } as const
 
 /** Motion's DOM features for the landing's LazyMotion islands, loaded after hydration */
 export const loadMotionFeatures = () => import('./motion-features').then((r) => r.default)
@@ -55,19 +63,10 @@ export function onReducedMotionChange(onChange: (reduced: boolean) => void): () 
   return () => mq.removeEventListener?.('change', on)
 }
 
-/** Phone layout (comp `mobOf`): a narrow window, or a short (landscape phone) one below 1280 */
-export function isPhoneLayout(viewportWidth: number, viewportHeight: number): boolean {
-  return viewportWidth < 768 || (viewportHeight < 500 && viewportWidth < 1280)
-}
-
-/** The arc stroke width (comp `sw`): 10 on phones, else 2.1% of the page width within 16-30 */
-export function arcStrokeWidth(pageWidth: number, phone: boolean): number {
-  return phone ? 10 : Math.round(Math.min(30, Math.max(16, pageWidth * 0.021)))
-}
-
-/** The event a contact form dispatches (bubbling, from its root) when its message is sent */
+/** The event the contact form dispatches (bubbling, from its root) when its message is sent */
 export const CONTACT_SENT_EVENT = 'dx:sent'
-export type ContactSentDetail = { source: 'hero' | 'closing' }
+/** The landing has one form, in the closing section */
+export type ContactSentDetail = { source: 'closing' }
 
 // ── Highlight: a system card the visitor was sent to ───────────────────────
 

@@ -67,12 +67,20 @@ const HUB_SR_FIELDS: Field[] = [
   { name: 'hub.moreAria', label: 'More systems', template: D.hub.moreAria, multiline: true },
 ]
 
-const MINE_FIELDS: Field[] = [
-  { name: 'mine.heading', label: 'Heading' },
-  { name: 'mine.all', label: 'Link to all systems' },
-  { name: 'mine.empty', label: 'Message when no systems are linked' },
-  { name: 'mine.contactLead', label: 'Contact lead-in' },
-  { name: 'mine.contactLink', label: 'Contact link text' },
+// The hero's two actions (one primary, one secondary). hero.mine.* is retired from the page (the
+// signed-in panel left the hero): its stored values stay in the row, with no inputs here
+const ACTION_FIELDS: Field[] = [
+  {
+    name: 'actions.signIn',
+    label: 'Sign in',
+    hint: 'Shown to visitors who are not signed in; goes to the sign-in page.',
+  },
+  {
+    name: 'actions.mySystems',
+    label: 'Your systems',
+    hint: 'Shown to signed-in visitors; goes to the Systems list.',
+  },
+  { name: 'actions.talk', label: 'Talk to DxT', hint: 'Goes to the contact form.' },
 ]
 
 /** The form's starting values: a description saved as rich text (older rows) opens as its text */
@@ -195,9 +203,9 @@ export default function HeroEditor({ open, onOpenChange, content }: HeroEditorPr
               collapsible
             />
             <CopyFieldset
-              legend="Signed-in panel"
-              description="Shown instead of the contact form to people who are signed in."
-              fields={MINE_FIELDS}
+              legend="Hero buttons"
+              description="The two buttons under the status line."
+              fields={ACTION_FIELDS}
               testIdPrefix="hero"
               collapsible
             />

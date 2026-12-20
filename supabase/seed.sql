@@ -59,6 +59,11 @@ INSERT INTO landing_page_content (section_name, content, metadata) VALUES
       "more": "+{n}",
       "moreAria": "{n} more systems. Show the Systems list."
     },
+    "actions": {
+      "signIn": "Sign in",
+      "talk": "Talk to DxT",
+      "mySystems": "Your systems"
+    },
     "mine": {
       "heading": "Your systems",
       "all": "See all systems",
@@ -114,6 +119,7 @@ INSERT INTO landing_page_content (section_name, content, metadata) VALUES
     "subtitle": "Every DxT system in the portal, grouped by business line, with its current status.",
     "signedOutNote": "Sign in to open the systems that are online.",
     "signInCta": "Sign in to open",
+    "openCta": "Open",
     "empty": "Systems are being added to the portal.",
     "emptyLink": "Talk to DxT",
     "openAria": "{name}, {status}. Open: {desc} (opens in a new tab)",

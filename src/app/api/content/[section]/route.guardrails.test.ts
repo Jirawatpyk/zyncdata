@@ -237,6 +237,7 @@ describe('PATCH /api/content/[section] Guardrails', () => {
       const hero = createMockHeroContent({ statement: '<b>One</b> portal' })
       hero.mine.heading = '<script>x</script>Your systems'
       hero.hub.more = '<b>+{n}</b>'
+      hero.actions.talk = '<a href="x">Talk</a> to DxT'
       hero.legend.stale = '<i>Last known status</i>, checked {t} ago'
       const content = await patchAndCapture('hero', hero)
 
@@ -245,6 +246,7 @@ describe('PATCH /api/content/[section] Guardrails', () => {
       expect(content.legend).toEqual({ ...hero.legend, stale: 'Last known status, checked {t} ago' })
       expect(content.arc).toEqual(hero.arc)
       expect(content.hub).toEqual({ ...hero.hub, more: '+{n}' })
+      expect(content.actions).toEqual({ ...hero.actions, talk: 'Talk to DxT' })
     })
 
     it('[P1] Empty hero headline (statement) MUST return 400', async () => {
@@ -353,11 +355,12 @@ describe('PATCH /api/content/[section] Guardrails', () => {
     })
 
     it('[P1] Systems copy MUST be stripped of HTML at every depth', async () => {
-      const systems = createMockSystemsContent({ signInCta: '<b>Sign in</b> to open' })
+      const systems = createMockSystemsContent({ signInCta: '<b>Sign in</b> to open', openCta: '<i>Open</i>' })
       systems.status.count.online = '<img src=x onerror=alert(1)>{n} online'
       const content = await patchAndCapture('systems', systems)
 
       expect(content.signInCta).toBe('Sign in to open')
+      expect(content.openCta).toBe('Open')
       expect((content.status as typeof systems.status).count.online).toBe('{n} online')
       expect((content.status as typeof systems.status).online).toBe(systems.status.online)
     })
@@ -472,6 +475,7 @@ describe('PATCH /api/content/[section] Guardrails', () => {
       ['footer', { nav: { signIn: '' } }],
       ['hero', { mine: { heading: '' } }],
       ['hero', { hub: { moreAria: '  ' } }],
+      ['hero', { actions: { signIn: '' } }],
       ['hero', { legend: { stale: '' } }],
       ['pillars', { emptyLink: '' }],
     ] as const)('[P1] blank required copy in %s %j MUST be rejected with 400', async (section, blank) => {

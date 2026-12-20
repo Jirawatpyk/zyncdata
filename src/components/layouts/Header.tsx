@@ -2,11 +2,13 @@ import Link from 'next/link'
 import type { FooterContent } from '@/lib/validations/content'
 import { Button } from '@/components/ui/button'
 import { dxButton } from '@/app/(public)/_components/dx-button'
+import { SYSTEMS_SECTION_ID } from '@/app/(public)/_components/landing-ids'
 import DxtWordmark from './DxtWordmark'
 
 /**
  * The auth pill: shadcn Button (dxInverse, asChild around the link), white on the charcoal. Tighter
- * on phones so the nav fits at 320 (15px text below 380).
+ * on phones so the nav fits at 320 (15px text below 380). Signed out it goes to the sign-in page;
+ * signed in it is "Your systems", to the Systems section (#systems), where the cards open them.
  */
 const AUTH_PILL = dxButton({
   variant: 'dxInverse',
@@ -75,7 +77,7 @@ export default function Header({ isAuthenticated, copy }: HeaderProps) {
           </a>
           {isAuthenticated ? (
             <Button asChild className={AUTH_PILL}>
-              <a href="#your-systems">{copy.nav.mySystems}</a>
+              <a href={`#${SYSTEMS_SECTION_ID}`}>{copy.nav.mySystems}</a>
             </Button>
           ) : (
             <Button asChild className={AUTH_PILL}>

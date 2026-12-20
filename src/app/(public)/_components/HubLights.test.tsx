@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, fireEvent, render } from '@testing-library/react'
 import HubLights, { HUB_IN_MS, LIGHT_MS, WAVE_END_MS, WAVE_START_MS, wavePlan } from './HubLights'
 import { trimBeam } from './hub-layout'
-import { CONTACT_SENT_EVENT } from './motion'
+import { CONTACT_SENT_EVENT, WAVE_END_MS as SHARED_WAVE_END_MS } from './motion'
 
 class VisibleIO {
   constructor(private cb: IntersectionObserverCallback) {}
@@ -47,7 +47,7 @@ function Hub({ latestAt = FRESH }: { latestAt?: string | null }) {
           </a>
         </div>
       </div>
-      <form id="hero-form" />
+      <form id="a-form" />
     </section>
   )
 }
@@ -140,7 +140,7 @@ describe('HubLights', () => {
     expect(l.getAttribute('d')).not.toBe('M10 10L250 246')
   })
 
-  it('nothing moves after the wave: 30s later no light, no pulse, only the stale check left', () => {
+  it('nothing moves after the wave: 30s later no light, only the stale check left', () => {
     const { container } = render(<Hub />)
     tick(0)
     tick(WAVE_START_MS)
@@ -151,7 +151,7 @@ describe('HubLights', () => {
     let seen = 0
     for (let t = 0; t < 30_000; t += 100) {
       tick(100)
-      seen += lights(container).length + container.querySelectorAll('.hub-pulse').length
+      seen += lights(container).length
     }
     expect(seen).toBe(0)
     // the only timer left is the once-a-minute stale check
@@ -220,25 +220,24 @@ describe('HubLights', () => {
     expect(lights(container)).toHaveLength(0)
   })
 
-  it('the hero form sent (dx:sent, hero): one pulse out of the core; the closing form: none', () => {
-    const { container } = render(<Hub />)
-    tick(0)
-    const form = container.querySelector('#hero-form')!
-    act(() => {
-      form.dispatchEvent(
-        new CustomEvent(CONTACT_SENT_EVENT, { bubbles: true, detail: { source: 'closing' } }),
-      )
-    })
-    expect(container.querySelectorAll('.hub-pulse')).toHaveLength(0)
-    act(() => {
-      form.dispatchEvent(
-        new CustomEvent(CONTACT_SENT_EVENT, { bubbles: true, detail: { source: 'hero' } }),
-      )
-    })
-    expect(container.querySelectorAll('.hub-pulse')).toHaveLength(1)
+  it('the wave end is the shared WAVE_END_MS (motion.ts), so later motion can wait for it', () => {
+    expect(WAVE_END_MS).toBe(SHARED_WAVE_END_MS)
   })
 
-  it('reduced-motion mode (.rm): no light (wave or hover) and no pulse', () => {
+  it('a sent contact form (dx:sent, any source) mounts nothing in the hub: the hero has no form', () => {
+    const { container } = render(<Hub />)
+    tick(WAVE_END_MS + 1000)
+    const form = container.querySelector('#a-form')!
+    for (const source of ['hero', 'closing']) {
+      act(() => {
+        form.dispatchEvent(new CustomEvent(CONTACT_SENT_EVENT, { bubbles: true, detail: { source } }))
+      })
+      expect(container.querySelectorAll('.hub-pulse, .hub-light')).toHaveLength(0)
+      expect(container.querySelector('.hub-fx')!.children).toHaveLength(1) // the lights SVG only
+    }
+  })
+
+  it('reduced-motion mode (.rm): no light (wave or hover)', () => {
     const { container } = render(
       <div className="dx rm">
         <Hub />
@@ -250,13 +249,5 @@ describe('HubLights', () => {
     fireEvent.pointerOver(container.querySelector('.hub-n[data-sys="a"]')!)
     tick(0)
     expect(lights(container)).toHaveLength(0)
-    act(() => {
-      container
-        .querySelector('#hero-form')!
-        .dispatchEvent(
-          new CustomEvent(CONTACT_SENT_EVENT, { bubbles: true, detail: { source: 'hero' } }),
-        )
-    })
-    expect(container.querySelectorAll('.hub-pulse')).toHaveLength(0)
   })
 })

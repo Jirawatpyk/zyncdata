@@ -42,6 +42,10 @@ function tokens(scheme: ColorScheme) {
     btnHover: mix(p, 0.35, CHARCOAL),
     /* --fldbg: color-mix(in srgb, var(--a) 8%, #ffffff) */
     fldbg: mix(a, 0.08, WHITE),
+    /* --mint: color-mix(in srgb, var(--a) 16%, #ffffff) (the Systems paper) */
+    mint: mix(a, 0.16, WHITE),
+    /* --spn-c: color-mix(in srgb, var(--a) 54%, #1b2329) (the spine's line) */
+    spnC: mix(a, 0.54, CHARCOAL),
   }
 }
 
@@ -76,6 +80,20 @@ describe('landing palette contrast (all colour schemes)', () => {
     // layout.tsx: focus:bg-white focus:text-[#1b2329], so no scheme colour can lower it
     expect(COLOR_SCHEME_PALETTES[scheme]).toBeDefined()
     expect(contrast(CHARCOAL, WHITE)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it.each(SCHEMES)(
+    '%s: the spine (--spn-c) reads (>= 3:1) on both the mint Systems paper and the charcoal Contact band, so it crosses the seam as one line',
+    (scheme) => {
+      const t = tokens(scheme)
+      expect(contrast(t.spnC, t.mint)).toBeGreaterThanOrEqual(3)
+      expect(contrast(t.spnC, CHARCOAL)).toBeGreaterThanOrEqual(3)
+    },
+  )
+
+  it.each(SCHEMES)('%s: the Contact band\'s secondary ink (#c9d6da) on the charcoal is at least 4.5:1', (scheme) => {
+    expect(COLOR_SCHEME_PALETTES[scheme]).toBeDefined()
+    expect(contrast(rgb('#c9d6da'), CHARCOAL)).toBeGreaterThanOrEqual(4.5)
   })
 
   it('dxt-default: --btn is the deep teal #2c6676 (no indigo)', () => {

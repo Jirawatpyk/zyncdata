@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import type { PillarsContent, SystemsContent } from '@/lib/validations/content'
 import type { LandingSystem } from '@/lib/systems/landing'
 import { fillTemplate } from '@/lib/content/fill-template'
@@ -16,11 +16,13 @@ import {
   systemAnchorId,
 } from './landing-ids'
 import { statusWord, type StatusCopy } from './system-status'
+import { latestCheck } from './check-age'
 import {
   groupSystemRows,
   pillarLinkText,
   rowMeta,
   rowSlugs,
+  splitFeatured,
   type SystemsRow,
 } from '@/lib/systems/rows'
 
@@ -48,9 +50,6 @@ export interface SystemsSectionProps {
 export function signInHref(anchorId: string): string {
   return `${SIGN_IN}?next=${encodeURIComponent(`/#${anchorId}`)}`
 }
-
-/** The gateway rail's two sides: left in the primary, right in the accent */
-const SIDES = ['l', 'r'] as const
 
 /** A card that acts (opens the system, or signs in to it): online or status unknown */
 const canOpen = (s: LandingSystem) => s.status === 'online' || s.status === null
@@ -129,16 +128,43 @@ interface CardProps {
   isAuthenticated: boolean
   copy: SystemsContent
   renderedAt: number
+  /**
+   * `featured`: the line's showcase card (its first online system): a larger plate, name and
+   * description, and a visible action pill. `compact`: every other card. Same three branches.
+   */
+  size?: 'featured' | 'compact'
+}
+
+function ArrowIcon({ size, stroke }: { size: number; stroke: string }) {
+  return (
+    <svg
+      className="pa"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={stroke}
+      strokeWidth="2.25"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M7 7h10v10" />
+      <path d="M7 17 17 7" />
+    </svg>
+  )
 }
 
 /**
  * A system that exists today (online, offline, status unknown), in one of three honest
  * treatments (comp `card`): open (signed in) opens the system in a new tab; sign-in (signed
  * out) goes to sign-in with this card as the return target, never exposing the URL; offline is a
- * flat, inert card. The root carries the anchor id a hub node sends focus to.
+ * flat, inert card. The root carries the anchor id a hub node sends focus to. The featured size
+ * changes only classes and the action slot: the URL rule is the same for both sizes.
  */
-function SystemCard({ system: s, isAuthenticated, copy, renderedAt }: CardProps) {
+function SystemCard({ system: s, isAuthenticated, copy, renderedAt, size = 'compact' }: CardProps) {
   const id = systemAnchorId(s.id)
+  const featured = size === 'featured'
   const status: StatusCopy = copy.status
   const desc = s.description ?? ''
   // The link's name carries the status word only: a check time frozen into an aria-label would go
@@ -147,11 +173,8 @@ function SystemCard({ system: s, isAuthenticated, copy, renderedAt }: CardProps)
   const describedBy = `${id}-st`
   // One frame for every logo; a missing (or failing, LogoFallback) logo shows the monogram
   const logo = <LogoFrame name={s.name} logo={s.logoUrl} />
-  const statusLine = (ids: boolean) => (
-    <span
-      id={ids ? `${id}-st` : undefined}
-      className={cn('pst', s.status === 'offline' && 'pst-off')}
-    >
+  const statusLine = (
+    <span id={`${id}-st`} className={cn('pst', s.status === 'offline' && 'pst-off')}>
       <span
         className={cn('pdot', s.status === 'offline' && 'd-off', s.status === null && 'd-unk')}
       />
@@ -160,22 +183,44 @@ function SystemCard({ system: s, isAuthenticated, copy, renderedAt }: CardProps)
       </span>
     </span>
   )
-  const text = (ids: boolean, cta?: ReactNode) => (
-    <span className="pn">
-      <span id={ids ? `${id}-n` : undefined} className="pnm">
-        {s.name}
-      </span>
-      {statusLine(ids)}
-      {desc && <span className="sdesc">{desc}</span>}
-      {cta}
+  const name = (
+    <span id={`${id}-n`} className="pnm">
+      {s.name}
     </span>
   )
+  const description = desc && <span className="sdesc">{desc}</span>
+  /** The card's inside: featured stacks logo + name/status, then the description, then the action */
+  const body = (cta?: ReactNode, trail?: ReactNode) =>
+    featured ? (
+      <>
+        <span className="sfh">
+          {logo}
+          <span className="pn">
+            {name}
+            {statusLine}
+          </span>
+        </span>
+        {description}
+        {cta}
+      </>
+    ) : (
+      <>
+        {logo}
+        <span className="pn">
+          {name}
+          {statusLine}
+          {description}
+          {cta}
+        </span>
+        {trail}
+      </>
+    )
 
   if (canOpen(s) && isAuthenticated && s.url) {
     return (
       <a
         id={id}
-        className="pill lv scd"
+        className={cn('pill lv scd', featured && 'sfeat')}
         href={s.url}
         target="_blank"
         rel="noopener noreferrer"
@@ -183,24 +228,15 @@ function SystemCard({ system: s, isAuthenticated, copy, renderedAt }: CardProps)
         aria-describedby={describedBy}
       >
         <span className="sf scf">
-          {logo}
-          {text(true)}
+          {featured
+            ? body(
+                <span className="fcta">
+                  {copy.openCta}
+                  <ArrowIcon size={18} stroke="currentColor" />
+                </span>,
+              )
+            : body(undefined, <ArrowIcon size={18} stroke="#1B2329" />)}
           <span className="sr"> {copy.newTab}</span>
-          <svg
-            className="pa"
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="#1B2329"
-            strokeWidth="2.25"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M7 7h10v10" />
-            <path d="M7 17 17 7" />
-          </svg>
         </span>
       </a>
     )
@@ -209,17 +245,15 @@ function SystemCard({ system: s, isAuthenticated, copy, renderedAt }: CardProps)
     return (
       <a
         id={id}
-        className="pill lv scd"
+        className={cn('pill lv scd', featured && 'sfeat')}
         href={signInHref(id)}
         aria-label={fillTemplate(copy.signInAria, spoken)}
         aria-describedby={describedBy}
       >
         <span className="sf scf">
-          {logo}
-          {text(
-            true,
-            <span className="scta">
-              <LockIcon size={14} />
+          {body(
+            <span className={featured ? 'fcta' : 'scta'}>
+              <LockIcon size={featured ? 16 : 14} />
               {copy.signInCta}
             </span>,
           )}
@@ -227,10 +261,17 @@ function SystemCard({ system: s, isAuthenticated, copy, renderedAt }: CardProps)
       </a>
     )
   }
+  // Offline, or (signed in) a live system with no address on record: inert and quiet. A featured
+  // card here keeps its size and layout but has no action, no lift and no pulse.
   return (
-    <div id={id} tabIndex={-1} role="group" aria-labelledby={`${id}-n ${id}-st`} className="ps">
-      {logo}
-      {text(true)}
+    <div
+      id={id}
+      tabIndex={-1}
+      role="group"
+      aria-labelledby={`${id}-n ${id}-st`}
+      className={cn('ps', featured && 'sfeat')}
+    >
+      {body()}
     </div>
   )
 }
@@ -286,10 +327,12 @@ function PipelineChip({ system: s, word }: ChipProps) {
 
 /**
  * The Systems section (#systems, Server Component): one row per business line in CMS order, then
- * a catch-all row (pillars.otherHeading). Each row heads with its pillar (icon, title, meta line,
- * description, optional external link), then cards for the systems that exist today and
- * "In the pipeline" chips for the coming-soon ones. Signed out, no system URL is rendered: cards
- * link to sign-in with ?next= back to the card. Client islands get no system data.
+ * a catch-all row (pillars.otherHeading), shown as a portfolio. Each row heads with its pillar
+ * (spine node, icon, title, meta line, description, optional external link), then its showcase: the
+ * line's first online system as a featured card on the line's photo, the other systems as compact
+ * cards, and "In the pipeline" chips for the coming-soon ones. Signed out, no system URL is
+ * rendered: cards link to sign-in with ?next= back to the card. Client islands get no system data;
+ * `data-latest` (the newest check time, for the stale-data gate on the online pulse) is a time only.
  */
 export default function SystemsSection({
   systems: copy,
@@ -305,26 +348,39 @@ export default function SystemsSection({
   const soonWord = statusWord('coming_soon', copy.status)
 
   const slugs = rowSlugs(rows)
+  const card = (s: LandingSystem, size: 'featured' | 'compact') => (
+    <SystemCard
+      system={s}
+      isAuthenticated={isAuthenticated}
+      copy={copy}
+      renderedAt={renderedAt}
+      size={size}
+    />
+  )
   const row = (r: SystemsRow<LandingSystem>, i: number) => {
     const slug = slugs[i]
     const pid = `pl-${slug}`
     const meta = rowMeta(r, copy.status)
     const p = r.pillar
     const url = p?.url && /^https:\/\//i.test(p.url) ? p.url : null
-    // The line's photo (by pillar icon): a tile under the text, or, for a line without a system
-    // category, a banner in the systems column. Inside .rcol/.rbody, so it rises with the row reveal.
+    // The line's showcase: its first online system (admin order) as the featured card, on the
+    // line's photo when it has one; the rest stay compact. No online system: no featured card,
+    // and the photo (if any) becomes a banner in the heading band.
+    const { featured, rest } = splitFeatured(r.cards)
     const photo = pillarPhoto(p?.icon)
-    // A business line with no photo and nothing to list: its text spans the row (no empty column)
-    const solo = r.businessLine && !photo && r.cards.length === 0 && r.soon.length === 0
+    const about = !!p?.description || !!(p && url)
     return (
-      <div key={slug} id={`sys-${slug}`} className={cn('row', solo && 'row-solo')}>
-        {/* Rail nodes beside this business line, level with its icon; lit as the rail reaches them */}
-        {SIDES.map((x) => (
-          <span key={x} aria-hidden="true" className={`rn rs-${x}`}>
+      <div
+        key={slug}
+        id={`sys-${slug}`}
+        className={cn('row', featured && 'row-feat', photo && !featured && 'row-ban')}
+      >
+        <div className="rhead">
+          {/* The spine's node for this line, centred on the title's first line; lit once as the
+              spine reaches it (ScrollMotion), lit from the start without JS or with reduced motion */}
+          <span aria-hidden="true" className="spn-n">
             <i />
           </span>
-        ))}
-        <div className="rcol">
           <div className="rhd">
             {p && <PillarIcon icon={p.icon} />}
             <div className="rtt">
@@ -332,57 +388,56 @@ export default function SystemsSection({
               {meta && <p className="rmeta">{meta}</p>}
             </div>
           </div>
-          {p?.description && <p className="rdesc">{p.description}</p>}
-          {p && url && (
-            <a className="lnk rlink" href={url} target="_blank" rel="noopener noreferrer">
-              {pillarLinkText(url, p.linkLabel, pillars.visit)}
-              <span className="sr"> {copy.newTab}</span>
-            </a>
+          {about && (
+            <div className="rabout">
+              {p?.description && <p className="rdesc">{p.description}</p>}
+              {p && url && (
+                <a className="lnk rlink" href={url} target="_blank" rel="noopener noreferrer">
+                  {pillarLinkText(url, p.linkLabel, pillars.visit)}
+                  <span className="sr"> {copy.newTab}</span>
+                </a>
+              )}
+            </div>
           )}
-          {photo && !r.businessLine && <LinePhoto photo={photo} variant="tile" />}
+          {photo && !featured && <LinePhoto photo={photo} variant="banner" />}
         </div>
-        {!solo && (
-          <div className="rbody">
-            {/* A business line without a system category holds no systems: its photo fills the column */}
-            {photo && r.businessLine && <LinePhoto photo={photo} variant="banner" />}
-            {r.cards.length > 0 && (
-              <ul className="plist">
-                {r.cards.map((s) => (
-                  <li key={s.id} className="sli">
-                    <SystemCard
-                      system={s}
-                      isAuthenticated={isAuthenticated}
-                      copy={copy}
-                      renderedAt={renderedAt}
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
-            {r.soon.length > 0 && (
-              <PipelineChips>
-                <p id={pid} className="plbl">
-                  <span aria-hidden="true" className="pdash" />
-                  {pillars.pipelineLabel}
-                </p>
-                <ul aria-labelledby={pid} className="pul">
-                  {r.soon.map((s) => (
-                    <PipelineChip key={s.id} system={s} word={soonWord} />
-                  ))}
-                </ul>
-              </PipelineChips>
-            )}
-            {/* A categorised business line with no systems yet: a card-shaped slot in the card grid */}
-            {!r.businessLine && r.total === 0 && N > 0 && (
-              <div className="plist">
-                <p className="rempty">
-                  <span>{pillars.emptyText}</span>
-                  <a className="lnk" href={`#${CLOSING_SECTION_ID}`}>
-                    {pillars.emptyLink}
-                  </a>
-                </p>
-              </div>
-            )}
+        {featured && (
+          <div className={cn('rstage', !photo && 'rstage-np')}>
+            {photo && <LinePhoto photo={photo} variant="stage" />}
+            <div className="sfw">{card(featured, 'featured')}</div>
+          </div>
+        )}
+        {rest.length > 0 && (
+          <ul className="plist">
+            {rest.map((s) => (
+              <li key={s.id} className="sli">
+                {card(s, 'compact')}
+              </li>
+            ))}
+          </ul>
+        )}
+        {r.soon.length > 0 && (
+          <PipelineChips>
+            <p id={pid} className="plbl">
+              <span aria-hidden="true" className="pdash" />
+              {pillars.pipelineLabel}
+            </p>
+            <ul aria-labelledby={pid} className="pul">
+              {r.soon.map((s) => (
+                <PipelineChip key={s.id} system={s} word={soonWord} />
+              ))}
+            </ul>
+          </PipelineChips>
+        )}
+        {/* A categorised business line with no systems yet: a card-shaped slot in the card grid */}
+        {!r.businessLine && r.total === 0 && N > 0 && (
+          <div className="plist">
+            <p className="rempty">
+              <span>{pillars.emptyText}</span>
+              <a className="lnk" href={`#${CLOSING_SECTION_ID}`}>
+                {pillars.emptyLink}
+              </a>
+            </p>
           </div>
         )}
       </div>
@@ -390,16 +445,18 @@ export default function SystemsSection({
   }
 
   return (
-    <section id={SYSTEMS_SECTION_ID} className="light sp sys" aria-labelledby={SYSTEMS_HEADING_ID}>
-      {/* Gateway rail: two thin rails in the gutters, 40px outside the content edge. ScrollMotion grows
-          them with the scroll and lights each row's node; without script or with reduced motion they
-          are drawn complete. */}
-      {SIDES.map((x) => (
-        <Fragment key={x}>
-          <span aria-hidden="true" className={`rail rs-${x}`} />
-          <span aria-hidden="true" className={`rh rs-${x}`} />
-        </Fragment>
-      ))}
+    <section
+      id={SYSTEMS_SECTION_ID}
+      className="light sp sys"
+      aria-labelledby={SYSTEMS_HEADING_ID}
+      data-latest={latestCheck(landingSystems) ?? undefined}
+    >
+      {/* The spine: the hub's signal running down the left of the page (one line and its head
+          light). ScrollMotion grows it with the scroll and lights each line's node once; without
+          script or with reduced motion it is drawn complete. It reaches the section's bottom edge,
+          where the Contact section's own segment continues it (same --spn-* tokens, spine-motion). */}
+      <span aria-hidden="true" className="spn" />
+      <span aria-hidden="true" className="spn-h" />
       <LogoFallback scopeId={SYSTEMS_SECTION_ID} />
       <ScrollMotion />
       <div className="sec swrap">

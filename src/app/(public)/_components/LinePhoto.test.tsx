@@ -19,10 +19,10 @@ describe('pillarPhoto', () => {
 
 describe('LinePhoto', () => {
   it('is a decorative, lazy image that fills its reserved box', () => {
-    const { container } = render(<LinePhoto photo="platform" variant="tile" />)
+    const { container } = render(<LinePhoto photo="platform" variant="stage" />)
     const box = container.querySelector('.lph')!
     expect(box).toHaveAttribute('aria-hidden', 'true')
-    expect(box).toHaveClass('lph-tile')
+    expect(box).toHaveClass('lph-stage')
     expect(box).toHaveAttribute('data-line-photo', 'platform')
     const img = box.querySelector('img')!
     expect(img).toHaveAttribute('alt', '')
@@ -34,20 +34,21 @@ describe('LinePhoto', () => {
     expect(img.style.height).toBe('100%')
   })
 
-  it('tile: 340px from 1024, the full-width banner below', () => {
-    const { container } = render(<LinePhoto photo="solutions" variant="tile" />)
+  it('stage: behind the featured card, 780px from 1280, 520px from 1024, full width below', () => {
+    const { container } = render(<LinePhoto photo="solutions" variant="stage" />)
+    expect(container.querySelector('.lph')).toHaveClass('lph-stage')
     const img = container.querySelector('img')!
-    expect(img).toHaveAttribute('sizes', LINE_PHOTO_SIZES.tile)
-    expect(LINE_PHOTO_SIZES.tile).toBe('(min-width: 1024px) 340px, (min-width: 768px) 704px, calc(100vw - 32px)')
+    expect(img).toHaveAttribute('sizes', LINE_PHOTO_SIZES.stage)
+    expect(LINE_PHOTO_SIZES.stage).toBe('(min-width: 1280px) 680px, (min-width: 1024px) 520px, calc(100vw - 40px)')
     expect(img.getAttribute('src')).toMatch(/line-solutions\.jpg/)
   })
 
-  it('banner: the systems column (860px) from 1024, the full-width banner below', () => {
+  it('banner: in the heading band, 680px from 1280, 460px from 1024, full width below', () => {
     const { container } = render(<LinePhoto photo="data" variant="banner" />)
     expect(container.querySelector('.lph')).toHaveClass('lph-banner')
     const img = container.querySelector('img')!
     expect(img).toHaveAttribute('sizes', LINE_PHOTO_SIZES.banner)
-    expect(LINE_PHOTO_SIZES.banner).toBe('(min-width: 1024px) 860px, (min-width: 768px) 704px, calc(100vw - 32px)')
+    expect(LINE_PHOTO_SIZES.banner).toBe('(min-width: 1280px) 680px, (min-width: 1024px) 460px, calc(100vw - 40px)')
     expect(img.getAttribute('src')).toMatch(/line-data\.jpg/)
   })
 })

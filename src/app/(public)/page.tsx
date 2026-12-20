@@ -20,7 +20,7 @@ export default async function Home() {
   // Signed in means sign-in is complete (MFA included): an aal1 session gets no system URLs.
   const [content, viewer] = await Promise.all([getLandingPageContent(), getLandingViewer()])
   const isAuthenticated = !!viewer
-  // One health-check run reads as one time everywhere (hero, cards, pills): every check within
+  // One health-check run reads as one time everywhere (hero legend, hub, cards): every check within
   // 5 minutes of the newest is snapped to it, once, here
   const systems = snapCheckTimes(await getLandingSystems({ isAuthenticated }))
   // Signed out: a pillar link that points at a system's own address is dropped here, on the
@@ -36,8 +36,6 @@ export default async function Home() {
         <Hero
           hero={content.hero}
           systems={content.systems}
-          contact={content.contact}
-          contactEmail={content.footer.contactEmail}
           landingSystems={systems}
           isAuthenticated={isAuthenticated}
           renderedAt={renderedAt}

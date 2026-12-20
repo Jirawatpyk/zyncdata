@@ -4,15 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { LazyMotion, MotionConfig } from 'motion/react'
 import * as m from 'motion/react-m'
 import { isStale } from './check-age'
-import {
-  CONTACT_SENT_EVENT,
-  EASE_OUT_CURVE,
-  LIGHT_CURVE,
-  loadMotionFeatures,
-  useCalm,
-  type ContactSentDetail,
-} from './motion'
-import { HERO_SECTION_ID } from './landing-ids'
+import { LIGHT_CURVE, WAVE_END_MS, loadMotionFeatures, useCalm } from './motion'
 import { FAN_VIEW_W, RING_VIEW, trimBeam } from './hub-layout'
 import { useMinWidth } from './use-min-width'
 
@@ -23,14 +15,13 @@ export interface HubLightsProps {
 
 /** The entrance wave: the first light once the CSS entrance has settled (ms after load) */
 export const WAVE_START_MS = 1600
-/** ...and every light of the wave has finished by this time (ms after load) */
-export const WAVE_END_MS = 4800
+/** ...and every light of the wave has finished by WAVE_END_MS (motion.ts; re-exported here) */
+export { WAVE_END_MS }
 /** One light (a short dash travelling node -> core), and the most time between two wave lights */
 export const LIGHT_MS = 1600
 const STAGGER_MAX_MS = 250
-/** A light's (or the pulse's) unmount deadline: features load async, so never wait on Motion */
+/** A light's unmount deadline: features load async, so never wait on Motion */
 const UNMOUNT_PAD_MS = 100
-const PULSE_MS = 900
 /** The entrance has long finished: mark the hub so a band change never replays it */
 export const HUB_IN_MS = 1500
 
@@ -73,9 +64,8 @@ let pageLoadSeen = false
  *   (a client-side return to the page) times its wave from that mount.
  * - After that, a beam lights only when the visitor points at or focuses its online node (once
  *   per hover or focus; never for offline, unknown or coming-soon nodes).
- * - When the hero form is sent (`dx:sent`, source 'hero'), one ring pulses out of the core.
  * - Calm (useCalm): reduced motion, `.rm`, the hub off screen, a hidden tab or stale data mount
- *   no light and no pulse at all; calm during the wave drops the rest of it. Stale data also
+ *   no light at all; calm during the wave drops the rest of it. Stale data also
  *   sets `data-stale` on the hub, so online beams draw like status unknown.
  * - 1.5s after mount it sets `data-in` on the hub (never removed), which turns the CSS entrance
  *   off, so a band change (display none -> block) does not replay it.
@@ -91,7 +81,6 @@ export default function HubLights({ latestAt }: HubLightsProps) {
 
   const [stale, setStale] = useState(false)
   const [lights, setLights] = useState<Light[]>([])
-  const [pulse, setPulse] = useState(0)
   const lightsRef = useRef(lights)
   const nextKey = useRef(0)
 
@@ -225,24 +214,6 @@ export default function HubLights({ latestAt }: HubLightsProps) {
     }
   }, [])
 
-  // The hero form was sent: one pulse out of the core (not while calm)
-  useEffect(() => {
-    const top = document.getElementById(HERO_SECTION_ID)
-    if (!top) return
-    let off: ReturnType<typeof setTimeout> | undefined
-    const onSent = (e: Event) => {
-      if ((e as CustomEvent<ContactSentDetail>).detail?.source !== 'hero' || calmRef.current) return
-      setPulse((p) => p + 1)
-      clearTimeout(off)
-      off = setTimeout(() => setPulse(0), PULSE_MS + UNMOUNT_PAD_MS)
-    }
-    top.addEventListener(CONTACT_SENT_EVENT, onSent)
-    return () => {
-      top.removeEventListener(CONTACT_SENT_EVENT, onSent)
-      clearTimeout(off)
-    }
-  }, [])
-
   const drop = (key: number) => setLights((ls) => ls.filter((l) => l.key !== key))
 
   return (
@@ -272,16 +243,6 @@ export default function HubLights({ latestAt }: HubLightsProps) {
                 />
               ))}
           </svg>
-          {pulse > 0 && !calm && (
-            <m.span
-              key={pulse}
-              className="hub-pulse"
-              initial={{ scale: 1, opacity: 0.55 }}
-              animate={{ scale: 1.7, opacity: 0 }}
-              transition={{ duration: PULSE_MS / 1000, ease: EASE_OUT_CURVE }}
-              onAnimationComplete={() => setPulse(0)}
-            />
-          )}
         </MotionConfig>
       </LazyMotion>
     </div>

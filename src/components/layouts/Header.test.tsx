@@ -71,10 +71,10 @@ describe('Header', () => {
     expect(screen.queryByRole('link', { name: 'Your systems' })).not.toBeInTheDocument()
   })
 
-  it('signed in: shows the Your systems pill linking to #your-systems', () => {
+  it('signed in: shows the Your systems pill linking to the Systems section (#systems)', () => {
     renderHeader(true)
     const pill = screen.getByRole('link', { name: 'Your systems' })
-    expect(pill).toHaveAttribute('href', '#your-systems')
+    expect(pill).toHaveAttribute('href', '#systems')
     expect(pill).toHaveAttribute('data-slot', 'button')
     expect(pill).toHaveClass('prs', 'bg-white', 'rounded-full')
     expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument()

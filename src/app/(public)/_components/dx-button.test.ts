@@ -39,6 +39,33 @@ describe('dxButton', () => {
     expect(c).not.toContain('focus-visible:ring-[3px]')
   })
 
+  it('dxOutlineDark: the hero\'s white outline pill on the charcoal, ring off, no stock fill', () => {
+    const c = classes(dxButton({ variant: 'dxOutlineDark' }))
+    expect(c).toEqual(
+      expect.arrayContaining([
+        'bg-transparent',
+        'text-white',
+        'border-[1.5px]',
+        'border-white/55',
+        'rounded-full',
+        'font-bold',
+        'hover:bg-white/10',
+        'focus-visible:ring-0',
+      ]),
+    )
+    for (const stock of ['bg-primary', 'text-primary-foreground', 'hover:bg-primary/90', 'rounded-md', 'focus-visible:ring-[3px]']) {
+      expect(c).not.toContain(stock)
+    }
+  })
+
+  it('the hero size (52px, 18px) replaces the variant size', () => {
+    for (const variant of ['dxInverse', 'dxOutlineDark'] as const) {
+      const c = classes(dxButton({ variant, className: 'h-[52px] px-7 has-[>svg]:px-7 text-lg' }))
+      expect(c).toEqual(expect.arrayContaining(['h-[52px]', 'px-7', 'text-lg']))
+      for (const gone of ['h-11', 'px-6', 'text-base']) expect(c).not.toContain(gone)
+    }
+  })
+
   it('link: a text action on the stock link variant, ring off, aria-disabled styles kept', () => {
     const c = classes(dxButton({ variant: 'link' }))
     expect(c).toEqual(

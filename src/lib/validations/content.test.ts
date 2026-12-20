@@ -81,6 +81,20 @@ describe('heroContentSchema', () => {
     expect(result.hub.more).toBe('and {n}')
     expect(result.hub.moreAria).toBe(HERO_COPY_DEFAULTS.hub.moreAria)
   })
+
+  it('reads a row saved before the hero actions with their defaults', () => {
+    expect(heroContentSchema.parse(OLD_HERO).actions).toEqual({
+      signIn: 'Sign in',
+      talk: 'Talk to DxT',
+      mySystems: 'Your systems',
+    })
+  })
+
+  it('keeps edited action labels; blank reads as the default', () => {
+    const result = heroContentSchema.parse({ ...OLD_HERO, actions: { signIn: 'Log in', talk: '  ' } })
+
+    expect(result.actions).toEqual({ signIn: 'Log in', talk: 'Talk to DxT', mySystems: 'Your systems' })
+  })
 })
 
 describe('heroInputSchema (editor and PATCH)', () => {
@@ -262,6 +276,15 @@ describe('systemsContentSchema', () => {
     expect(result.status.online).toBe('Up')
     expect(result.status.offline).toBe(SYSTEMS_COPY_DEFAULTS.status.offline)
     expect(result.status.count).toEqual({ ...SYSTEMS_COPY_DEFAULTS.status.count, soon: '{n} soon' })
+  })
+
+  it('openCta (the featured card action): an old row reads the default, an edited one keeps its value', () => {
+    expect(systemsContentSchema.parse(OLD_SYSTEMS).openCta).toBe('Open')
+    expect(systemsContentSchema.parse({ ...OLD_SYSTEMS, openCta: 'Launch' }).openCta).toBe('Launch')
+  })
+
+  it('openCta: a blank value is rejected on input', () => {
+    expect(systemsInputSchema.safeParse({ ...OLD_SYSTEMS, ...SYSTEMS_COPY_DEFAULTS, openCta: '  ' }).success).toBe(false)
   })
 })
 

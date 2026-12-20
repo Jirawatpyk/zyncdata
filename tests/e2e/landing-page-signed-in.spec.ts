@@ -7,11 +7,17 @@ test.describe('Landing Page (signed in)', () => {
     await adminPage.goto('/')
   })
 
-  test('header shows the "Your systems" pill instead of Sign in', async ({ adminPage }) => {
+  test('header and hero: "Your systems" (to #systems) instead of Sign in; no hero panel or form', async ({ adminPage }) => {
     const nav = adminPage.getByRole('navigation', { name: 'Main' })
-    await expect(nav.getByRole('link', { name: 'Your systems' })).toHaveAttribute('href', '#your-systems')
+    await expect(nav.getByRole('link', { name: 'Your systems' })).toHaveAttribute('href', '#systems')
     await expect(nav.getByRole('link', { name: 'Sign in' })).toHaveCount(0)
-    await expect(adminPage.locator('#your-systems')).toBeVisible()
+    const actions = adminPage.locator('#top .hcta')
+    await expect(actions.getByRole('link', { name: 'Your systems' })).toHaveAttribute('href', '#systems')
+    await expect(actions.getByRole('link', { name: 'Talk to DxT' })).toHaveAttribute('href', '#contact-h')
+    await expect(actions.getByRole('link', { name: 'Sign in' })).toHaveCount(0)
+    // the systems open from their cards in #systems; the hero carries no system URL
+    await expect(adminPage.locator('#your-systems')).toHaveCount(0)
+    await expect(adminPage.locator('#top a[target=_blank]')).toHaveCount(0)
     // no hero form, no signed-out note
     await expect(adminPage.locator('#h-name')).toHaveCount(0)
     await expect(adminPage.locator('#systems .sysnote')).toHaveCount(0)
@@ -24,13 +30,16 @@ test.describe('Landing Page (signed in)', () => {
     await expect(card).toHaveAttribute('rel', 'noopener noreferrer')
   })
 
-  test('"Your systems" lists every system with a URL; status unknown opens it, coming soon is absent', async ({ adminPage }) => {
+  test('status unknown systems open from their cards; coming soon has no link', async ({ adminPage }) => {
     // Seed: TINEDY and ENEOS were never checked (status unknown), the rest are coming soon
-    const mine = adminPage.locator('#your-systems')
-    const pill = mine.getByRole('link', { name: /^TINEDY, Status unknown\. Open:/ })
-    await expect(pill).toHaveAttribute('href', 'https://tinedy.zyncdata.app')
-    await expect(pill).toHaveAttribute('target', '_blank')
-    await expect(mine.getByRole('link', { name: /^SLS,/ })).toHaveCount(0)
+    const systems = adminPage.locator('#systems')
+    const card = systems.getByRole('link', { name: /^TINEDY, Status unknown\. Open:/ })
+    await expect(card).toHaveAttribute('href', 'https://tinedy.zyncdata.app')
+    await expect(card).toHaveAttribute('target', '_blank')
+    await expect(systems.getByRole('link', { name: /^SLS,/ })).toHaveCount(0)
+    // status unknown never features: TINEDY is a compact card (the featured card signed in is
+    // covered in landing-page-featured.spec.ts)
+    await expect(card).not.toHaveClass(/\bsfeat\b/)
   })
 
   test('coming-soon systems are chips only: no link, no system URL', async ({ adminPage }) => {
