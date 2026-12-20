@@ -14,7 +14,7 @@ import { Form } from '@/components/ui/form'
 import { Button } from '@/components/ui/button'
 import { Loader2 } from 'lucide-react'
 import {
-  contactContentSchema,
+  contactInputSchema,
   CONTACT_CONTENT_DEFAULTS,
   type ContactContent,
 } from '@/lib/validations/content'
@@ -105,7 +105,7 @@ export default function ContactEditor({ open, onOpenChange, content }: ContactEd
   const updateSection = useUpdateSection()
 
   const form = useForm<ContactContent>({
-    resolver: zodResolver(contactContentSchema) as Resolver<ContactContent>,
+    resolver: zodResolver(contactInputSchema) as Resolver<ContactContent>,
     defaultValues: structuredClone(content),
   })
 

@@ -14,7 +14,7 @@ import { Form } from '@/components/ui/form'
 import { Button } from '@/components/ui/button'
 import { Loader2 } from 'lucide-react'
 import {
-  systemsContentSchema,
+  systemsInputSchema,
   SYSTEMS_COPY_DEFAULTS as D,
   type SystemsContent,
 } from '@/lib/validations/content'
@@ -71,7 +71,7 @@ export default function SystemsEditor({ open, onOpenChange, content }: SystemsEd
   const updateSection = useUpdateSection()
 
   const form = useForm<SystemsContent>({
-    resolver: zodResolver(systemsContentSchema) as Resolver<SystemsContent>,
+    resolver: zodResolver(systemsInputSchema) as Resolver<SystemsContent>,
     defaultValues: structuredClone(content),
   })
 

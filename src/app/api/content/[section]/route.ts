@@ -3,13 +3,18 @@ import { z } from 'zod'
 import { requireApiAuth, isAuthError } from '@/lib/auth/guard'
 import { updateSectionContent } from '@/lib/content/mutations'
 import {
-  heroContentSchema,
+  heroInputSchema,
   pillarsInputSchema,
+  systemsInputSchema,
+  contactInputSchema,
+  footerInputSchema,
+  footerStoredSchema,
+  themeContentSchema,
+  heroContentSchema,
+  pillarsContentSchema,
   systemsContentSchema,
   contactContentSchema,
-  footerInputSchema,
   footerContentSchema,
-  themeContentSchema,
   type HeroContent,
   type PillarsContent,
   type SystemsContent,
@@ -17,7 +22,9 @@ import {
   type FooterInput,
   type ThemeContent,
 } from '@/lib/validations/content'
-import { stripHtml, sanitizeHtml } from '@/lib/content/sanitize'
+import { stripHtml } from '@/lib/content/sanitize'
+import { toPlainText } from '@/lib/content/plain-text'
+import { safeHttpsUrl, safeLinkHref } from '@/lib/content/safe-link'
 
 const VALID_SECTIONS = ['hero', 'pillars', 'systems', 'contact', 'footer', 'theme'] as const
 type ValidSection = (typeof VALID_SECTIONS)[number]
@@ -39,23 +46,7 @@ function stripHtmlDeep<T>(value: T): T {
 
 /** Restrict URL to https:// protocol only (defense-in-depth) */
 function sanitizeUrl(url: string | null): string | null {
-  if (!url) return null
-  try {
-    const parsed = new URL(url)
-    if (parsed.protocol !== 'https:') return null
-    return url
-  } catch {
-    return null
-  }
-}
-
-/**
- * Footer link href: an https URL or a same-site path (the rule the preview's
- * safeHref applies). Anything else (javascript:, data:, //host) returns null.
- */
-function sanitizeLinkUrl(url: string): string | null {
-  if (url.startsWith('/') && !url.startsWith('//') && !url.startsWith('/\\')) return url
-  return sanitizeUrl(url)
+  return safeHttpsUrl(url)
 }
 
 /** Same as sanitizeUrl, for optional URL fields stored as '' when not set */
@@ -63,11 +54,15 @@ function sanitizeOptionalUrl(url: string): string {
   return sanitizeUrl(url) ?? ''
 }
 
-/** Sanitize hero content: strip HTML from plain text, sanitize rich text */
+/**
+ * Sanitize hero content: every field is plain text. `description` was rich text before the
+ * landing redesign (it renders as plain text after the bold subtitle), so any markup a client
+ * still sends is reduced to its text, block breaks kept as spaces.
+ */
 function sanitizeHeroContent(content: HeroContent) {
   return {
     ...stripHtmlDeep(content),
-    description: sanitizeHtml(content.description),
+    description: toPlainText(content.description),
   }
 }
 
@@ -101,10 +96,13 @@ function sanitizeAndTransformFooterContent(content: FooterInput) {
   return {
     ...stripHtmlDeep(rest),
     contact_email: contactEmail ? stripHtml(contactEmail) : undefined,
-    // A link whose URL is not https or a same-site path is dropped
+    // A link whose URL is not https or a safe same-site path is dropped (the input schema
+    // already rejects it inline; this is defence in depth for direct API calls). A kept URL is
+    // stored as typed (trimmed), so the editor shows '/นโยบาย' back rather than its encoding;
+    // every renderer runs it through safeLinkHref again, which encodes it.
     links: links.flatMap((link) => {
-      const url = sanitizeLinkUrl(link.url)
-      return url ? [{ label: stripHtml(link.label), url }] : []
+      const url = link.url.trim()
+      return safeLinkHref(url) ? [{ label: stripHtml(link.label), url }] : []
     }),
   }
 }
@@ -122,32 +120,35 @@ function sanitizeThemeContent(content: ThemeContent) {
 /**
  * Pair a section's input schema (validation before the DB transform) with its
  * sanitizer, so the sanitizer is typed by what the schema outputs. The
- * sanitized result is checked again against `stored`, the schema the row is
- * read back with, so stripping HTML can never store a row that fails on read
- * (e.g. a headline of only tags becoming '').
+ * sanitized result is checked again against `stored` (the input rules on the
+ * stored shape), so stripping HTML can never store a value the editor would
+ * reject (e.g. a headline of only tags becoming ''), and against `read`, the
+ * schema the landing reads the row with, so a stored row always renders.
  */
 function defineSection<S extends z.ZodTypeAny>(
   schema: S,
   sanitize: (validated: z.output<S>) => Record<string, unknown>,
   stored: z.ZodTypeAny,
+  read: z.ZodTypeAny,
 ) {
   return (body: unknown) => {
     const dbContent = sanitize(schema.parse(body))
     stored.parse(dbContent)
+    read.parse(dbContent)
     return dbContent
   }
 }
 
 const sectionHandlers: Record<ValidSection, (body: unknown) => Record<string, unknown>> = {
-  hero: defineSection(heroContentSchema, sanitizeHeroContent, heroContentSchema),
-  pillars: defineSection(pillarsInputSchema, sanitizePillarsContent, pillarsInputSchema),
-  systems: defineSection(systemsContentSchema, sanitizeSystemsContent, systemsContentSchema),
-  contact: defineSection(contactContentSchema, sanitizeContactContent, contactContentSchema),
+  hero: defineSection(heroInputSchema, sanitizeHeroContent, heroInputSchema, heroContentSchema),
+  pillars: defineSection(pillarsInputSchema, sanitizePillarsContent, pillarsInputSchema, pillarsContentSchema),
+  systems: defineSection(systemsInputSchema, sanitizeSystemsContent, systemsInputSchema, systemsContentSchema),
+  contact: defineSection(contactInputSchema, sanitizeContactContent, contactInputSchema, contactContentSchema),
   // Footer input uses camelCase (contactEmail) from the form; the shared input
   // schema has no transform, and the sanitizer reverse-maps it to snake_case,
-  // so the stored check uses the DB-shape footerContentSchema.
-  footer: defineSection(footerInputSchema, sanitizeAndTransformFooterContent, footerContentSchema),
-  theme: defineSection(themeContentSchema, sanitizeThemeContent, themeContentSchema),
+  // so the stored checks use the DB shape (footerStoredSchema, footerContentSchema).
+  footer: defineSection(footerInputSchema, sanitizeAndTransformFooterContent, footerStoredSchema, footerContentSchema),
+  theme: defineSection(themeContentSchema, sanitizeThemeContent, themeContentSchema, themeContentSchema),
 }
 
 export async function PATCH(

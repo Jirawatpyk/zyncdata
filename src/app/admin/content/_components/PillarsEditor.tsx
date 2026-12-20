@@ -27,17 +27,22 @@ import { Loader2, Plus, Trash2 } from 'lucide-react'
 import {
   pillarsInputSchema,
   PILLARS_COPY_DEFAULTS,
+  PILLAR_ICONS,
+  type PillarIcon,
   type PillarsContent,
 } from '@/lib/validations/content'
 import { SYSTEM_CATEGORIES, CATEGORY_LABELS } from '@/lib/validations/system'
 import { useUpdateSection } from '@/lib/admin/mutations/content'
 import CopyFieldset, { type CopyFieldDef } from './CopyFieldset'
 
-const ICON_OPTIONS = [
-  'Shield', 'Zap', 'BarChart3', 'Globe', 'Lock',
-  'Server', 'Database', 'Cloud', 'Cpu', 'Activity',
-  'Settings', 'Users', 'Monitor', 'Layers', 'CheckCircle',
-]
+/** The icons the landing draws (PillarIcon); anything else stored draws as the building */
+const ICON_LABELS: Record<PillarIcon, string> = {
+  building: 'Building',
+  lightbulb: 'Lightbulb',
+  brain: 'Brain',
+  gamepad: 'Gamepad',
+}
+const isPillarIcon = (value: unknown): value is PillarIcon => (PILLAR_ICONS as readonly unknown[]).includes(value)
 
 /** Select value for "no category" (Radix Select items cannot use an empty value) */
 const NO_CATEGORY = 'none'
@@ -116,14 +121,15 @@ export default function PillarsEditor({ open, onOpenChange, content }: PillarsEd
               name="heading"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Section Heading *</FormLabel>
+                  <FormLabel>Section heading</FormLabel>
                   <FormControl>
                     <Input
-                      placeholder="Our Pillars"
                       data-testid="pillars-heading-input"
                       {...field}
+                      value={field.value ?? ''}
                     />
                   </FormControl>
+                  <FormDescription>Not shown on the page. Optional; kept for the content overview.</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -143,7 +149,7 @@ export default function PillarsEditor({ open, onOpenChange, content }: PillarsEd
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => append({ title: '', description: '', url: null, icon: '', category: null, linkLabel: '' })}
+                  onClick={() => append({ title: '', description: '', url: null, icon: 'building', category: null, linkLabel: '' })}
                   data-testid="add-pillar-button"
                 >
                   <Plus className="mr-1 h-4 w-4" />
@@ -284,19 +290,19 @@ export default function PillarsEditor({ open, onOpenChange, content }: PillarsEd
                       <FormItem>
                         <FormLabel>Icon</FormLabel>
                         <Select
-                          onValueChange={(value) => field.onChange(value === 'none' ? undefined : value)}
-                          value={field.value ?? 'none'}
+                          onValueChange={field.onChange}
+                          // Unset, or an icon the landing does not draw, shows as the building it falls back to
+                          value={isPillarIcon(field.value) ? field.value : 'building'}
                         >
                           <FormControl>
-                            <SelectTrigger>
-                              <SelectValue placeholder="None" />
+                            <SelectTrigger data-testid={`pillar-icon-${index}`}>
+                              <SelectValue />
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
-                            <SelectItem value="none">None</SelectItem>
-                            {ICON_OPTIONS.map((icon) => (
+                            {PILLAR_ICONS.map((icon) => (
                               <SelectItem key={icon} value={icon}>
-                                {icon}
+                                {ICON_LABELS[icon]}
                               </SelectItem>
                             ))}
                           </SelectContent>

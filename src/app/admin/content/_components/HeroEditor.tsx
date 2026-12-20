@@ -13,6 +13,7 @@ import {
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -21,9 +22,10 @@ import {
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Loader2 } from 'lucide-react'
-import { heroContentSchema, HERO_COPY_DEFAULTS as D, type HeroContent } from '@/lib/validations/content'
+import { heroInputSchema, HERO_COPY_DEFAULTS as D, type HeroContent } from '@/lib/validations/content'
 import { useUpdateSection } from '@/lib/admin/mutations/content'
-import { DynamicTipTapEditor } from '@/components/patterns/DynamicTipTapEditor'
+import { Textarea } from '@/components/ui/textarea'
+import { toPlainText } from '@/lib/content/plain-text'
 import CopyFieldset, { type CopyFieldDef } from './CopyFieldset'
 
 type Field = CopyFieldDef<HeroContent>
@@ -56,6 +58,11 @@ const MINE_FIELDS: Field[] = [
   { name: 'mine.contactLink', label: 'Contact link text' },
 ]
 
+/** The form's starting values: a description saved as rich text (older rows) opens as its text */
+function editable(content: HeroContent): HeroContent {
+  return { ...structuredClone(content), description: toPlainText(content.description) }
+}
+
 interface HeroEditorProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -66,13 +73,13 @@ export default function HeroEditor({ open, onOpenChange, content }: HeroEditorPr
   const updateSection = useUpdateSection()
 
   const form = useForm<HeroContent>({
-    resolver: zodResolver(heroContentSchema) as Resolver<HeroContent>,
-    defaultValues: structuredClone(content),
+    resolver: zodResolver(heroInputSchema) as Resolver<HeroContent>,
+    defaultValues: editable(content),
   })
 
   useEffect(() => {
     if (open) {
-      form.reset(structuredClone(content))
+      form.reset(editable(content))
     }
   }, [open, content, form])
 
@@ -94,7 +101,7 @@ export default function HeroEditor({ open, onOpenChange, content }: HeroEditorPr
         <DialogHeader>
           <DialogTitle>Edit Hero Section</DialogTitle>
           <DialogDescription>
-            Update the hero banner content. Changes go live immediately.
+            Update the hero banner content. Changes are saved as a draft until you publish.
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -110,14 +117,15 @@ export default function HeroEditor({ open, onOpenChange, content }: HeroEditorPr
               name="title"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Title *</FormLabel>
+                  <FormLabel>Site name (browser tab and link previews) *</FormLabel>
                   <FormControl>
                     <Input
-                      placeholder="Welcome to zyncdata"
+                      placeholder="zyncdata"
                       data-testid="hero-title-input"
                       {...field}
                     />
                   </FormControl>
+                  <FormDescription>Not shown on the page itself.</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -148,13 +156,15 @@ export default function HeroEditor({ open, onOpenChange, content }: HeroEditorPr
                 <FormItem>
                   <FormLabel>Description *</FormLabel>
                   <FormControl>
-                    <DynamicTipTapEditor
-                      content={field.value}
-                      onChange={field.onChange}
-                      disabled={form.formState.isSubmitting}
+                    <Textarea
+                      rows={3}
                       placeholder="Enter hero description..."
+                      data-testid="hero-description-input"
+                      disabled={form.formState.isSubmitting}
+                      {...field}
                     />
                   </FormControl>
+                  <FormDescription>Plain text. Runs on after the bold subtitle under the headline.</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}

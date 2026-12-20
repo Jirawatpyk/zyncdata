@@ -13,7 +13,16 @@ import {
   createMockContactContent,
   createMockFooterContent,
 } from '@/lib/test-utils/mock-factories'
-import { DUPLICATE_PILLAR_CATEGORY_MESSAGE } from '@/lib/validations/content'
+import {
+  DUPLICATE_PILLAR_CATEGORY_MESSAGE,
+  FOOTER_LINK_URL_MESSAGE,
+  REQUIRED_COPY_MESSAGE,
+  heroContentSchema,
+  pillarsContentSchema,
+  systemsContentSchema,
+  contactContentSchema,
+  footerContentSchema,
+} from '@/lib/validations/content'
 
 vi.mock('@/lib/auth/guard', () => ({
   requireApiAuth: vi.fn(),
@@ -48,6 +57,18 @@ function mockUpdateOk(section: string) {
 }
 
 /** PATCH a section and return the content passed to updateSectionContent */
+/** Plain-object deep merge for test bodies */
+function deepMerge(base: Record<string, unknown>, over: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...base }
+  for (const [key, value] of Object.entries(over)) {
+    const prev = out[key]
+    out[key] = value && typeof value === 'object' && !Array.isArray(value) && prev && typeof prev === 'object'
+      ? deepMerge(prev as Record<string, unknown>, value as Record<string, unknown>)
+      : value
+  }
+  return out
+}
+
 async function patchAndCapture(section: string, body: unknown) {
   vi.mocked(requireApiAuth).mockResolvedValue(createMockAuth())
   mockUpdateOk(section)
@@ -198,7 +219,7 @@ describe('PATCH /api/content/[section] Guardrails', () => {
         makeRequest({
           title: '<b>Bold</b> title',
           subtitle: '<em>Italic</em> sub',
-          description: '<p><strong>Safe</strong></p>',
+          description: '<p><strong>Safe</strong> one.</p><p>Two</p>',
         }),
         makeParams('hero'),
       )
@@ -206,8 +227,8 @@ describe('PATCH /api/content/[section] Guardrails', () => {
       const [, content] = vi.mocked(updateSectionContent).mock.calls[0]
       expect(content.title).toBe('Bold title')
       expect(content.subtitle).toBe('Italic sub')
-      // Description is rich text — safe tags preserved
-      expect(content.description).toContain('<strong>')
+      // Description is plain text on the landing: markup is reduced to its text, blocks spaced
+      expect(content.description).toBe('Safe one. Two')
     })
   })
 
@@ -282,12 +303,18 @@ describe('PATCH /api/content/[section] Guardrails', () => {
       'javascript:alert(1)',
       'data:text/html,<script>alert(1)</script>',
       'http://example.com/a',
-    ])('[P1] Pillar url %s MUST be dropped (stored as null)', async (url) => {
-      const content = await patchAndCapture('pillars', createMockPillarsContent({
-        items: [createMockPillarItem({ title: 'A', url })],
-      }))
+    ])('[P1] Pillar url %s MUST be rejected with 400 (shown inline) and never stored', async (url) => {
+      vi.mocked(requireApiAuth).mockResolvedValue(createMockAuth())
 
-      expect((content.items as Array<{ url: string | null }>)[0].url).toBeNull()
+      const response = await PATCH(
+        makeRequest(createMockPillarsContent({ items: [createMockPillarItem({ title: 'A', url })] })),
+        makeParams('pillars'),
+      )
+      const body = await response.json()
+
+      expect(response.status).toBe(400)
+      expect(body.error.message).toBe('Enter a full https:// URL, or leave it empty')
+      expect(updateSectionContent).not.toHaveBeenCalled()
     })
 
     it('[P1] Two pillars with the same category MUST return 400', async () => {
@@ -392,21 +419,116 @@ describe('PATCH /api/content/[section] Guardrails', () => {
       ])
     })
 
+    it('[P1] Footer links MAY be same-site paths with non-ASCII characters or encoded spaces (stored as typed)', async () => {
+      const content = await patchAndCapture('footer', createMockFooterContent({
+        links: [
+          { label: 'นโยบาย', url: ' /นโยบาย ' },
+          { label: 'Doc', url: '/docs/a%20b.pdf' },
+        ],
+      }))
+
+      expect(content.links).toEqual([
+        { label: 'นโยบาย', url: '/นโยบาย' },
+        { label: 'Doc', url: '/docs/a%20b.pdf' },
+      ])
+    })
+
     it.each([
       'javascript:alert(1)',
       'data:text/html,<script>alert(1)</script>',
       '//evil.example',
       '/\\evil.example',
       'http://dxt.example',
-    ])('[P1] Footer link url %s MUST be dropped', async (url) => {
-      const content = await patchAndCapture('footer', createMockFooterContent({
-        links: [
-          { label: 'Bad', url },
-          { label: 'Privacy', url: '/privacy' },
-        ],
-      }))
+      '/\t/evil.example',
+      '/\n/evil.example',
+      'privacy',
+    ])('[P1] Footer link url %j MUST be rejected with 400 (shown inline) and never stored', async (url) => {
+      vi.mocked(requireApiAuth).mockResolvedValue(createMockAuth())
 
-      expect(content.links).toEqual([{ label: 'Privacy', url: '/privacy' }])
+      const response = await PATCH(
+        makeRequest(createMockFooterContent({
+          links: [
+            { label: 'Bad', url },
+            { label: 'Privacy', url: '/privacy' },
+          ],
+        })),
+        makeParams('footer'),
+      )
+      const body = await response.json()
+
+      expect(response.status).toBe(400)
+      expect(body.error.message).toBe(FOOTER_LINK_URL_MESSAGE)
+      expect(updateSectionContent).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['systems', { heading: '' }],
+      ['systems', { status: { online: '  ' } }],
+      ['contact', { form: { submit: '' } }],
+      ['contact', { form: { errors: { name: '' } } }],
+      ['footer', { nav: { signIn: '' } }],
+      ['hero', { mine: { heading: '' } }],
+      ['pillars', { emptyLink: '' }],
+    ] as const)('[P1] blank required copy in %s %j MUST be rejected with 400', async (section, blank) => {
+      vi.mocked(requireApiAuth).mockResolvedValue(createMockAuth())
+      const base: Record<string, Record<string, unknown>> = {
+        systems: { heading: 'Systems', subtitle: 'Sub' },
+        contact: {},
+        footer: { copyright: '2026', links: [] },
+        hero: { title: 'T', subtitle: 'S', description: 'D' },
+        pillars: createMockPillarsContent() as unknown as Record<string, unknown>,
+      }
+      const merged = deepMerge(base[section], blank)
+
+      const response = await PATCH(makeRequest(merged), makeParams(section))
+      const body = await response.json()
+
+      expect(response.status).toBe(400)
+      expect(body.error.message).toBe(REQUIRED_COPY_MESSAGE)
+      expect(updateSectionContent).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['hero', { title: '   ', subtitle: 'S', description: 'D' }, 'Title is required'],
+      ['hero', { title: 'T', subtitle: 'S', description: ' <p> </p> ' }, 'Description is required'],
+      ['footer', { copyright: '  ', links: [] }, 'Copyright is required'],
+      ['footer', { copyright: '2026', links: [{ label: ' ', url: '/x' }] }, 'Label is required'],
+      ['pillars', { items: [{ title: '  ', description: 'D', url: null }] }, 'Title is required'],
+    ] as const)('[P1] whitespace-only %s field MUST be rejected with 400 (a stored row must always read back)', async (section, body, message) => {
+      vi.mocked(requireApiAuth).mockResolvedValue(createMockAuth())
+
+      const response = await PATCH(makeRequest(body), makeParams(section))
+      const json = await response.json()
+
+      expect(response.status).toBe(400)
+      expect(json.error.message).toBe(message)
+      expect(updateSectionContent).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['hero', () => createMockHeroContent(), heroContentSchema],
+      ['pillars', () => createMockPillarsContent(), pillarsContentSchema],
+      ['systems', () => ({ heading: 'Systems', subtitle: 'Sub' }), systemsContentSchema],
+      ['contact', () => ({}), contactContentSchema],
+      ['footer', () => createMockFooterContent({ links: [{ label: 'P', url: '/privacy' }] }), footerContentSchema],
+    ] as const)('[P1] what %s stores parses with the read schema the landing uses', async (section, body, read) => {
+      const content = await patchAndCapture(section, body())
+
+      expect(read.safeParse(content).success).toBe(true)
+    })
+
+    it('[P1] Optional facts MAY be blank (reply time, privacy link text, placeholders, link label, pillars heading)', async () => {
+      const contact = await patchAndCapture('contact', {
+        replyTime: '',
+        form: { privacyLinkText: '', namePlaceholder: '', emailPlaceholder: '', messagePlaceholder: '' },
+      })
+      expect(contact.replyTime).toBe('')
+      vi.clearAllMocks()
+      const pillars = await patchAndCapture('pillars', createMockPillarsContent({
+        heading: '',
+        items: [createMockPillarItem({ title: 'A', linkLabel: '' })],
+      }))
+      expect(pillars.heading).toBe('')
     })
 
     it('[P1] Footer empty contactEmail MUST be accepted and not stored', async () => {

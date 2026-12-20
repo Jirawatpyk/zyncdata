@@ -16,6 +16,12 @@ import {
   PILLARS_FALLBACK,
   CONTACT_FALLBACK,
   DUPLICATE_PILLAR_CATEGORY_MESSAGE,
+  FOOTER_LINK_URL_MESSAGE,
+  REQUIRED_COPY_MESSAGE,
+  heroInputSchema,
+  systemsInputSchema,
+  contactInputSchema,
+  dropBlankStrings,
 } from './content'
 
 // Rows as stored before the landing redesign (no new keys)
@@ -35,22 +41,110 @@ describe('heroContentSchema', () => {
     expect(result.legend).toEqual({ ...HERO_COPY_DEFAULTS.legend, total: '{total} items:' })
   })
 
-  it('keeps stored values, including empty strings', () => {
-    const result = heroContentSchema.parse({ ...OLD_HERO, legend: { liveNone: '' }, mine: { heading: 'Mine' } })
+  it('keeps stored values; a blank required string reads as its default (never an empty label)', () => {
+    const result = heroContentSchema.parse({ ...OLD_HERO, legend: { liveNone: '' }, mine: { heading: 'Mine', all: '  ' } })
 
-    expect(result.legend.liveNone).toBe('')
+    expect(result.legend.liveNone).toBe(HERO_COPY_DEFAULTS.legend.liveNone)
     expect(result.mine.heading).toBe('Mine')
+    expect(result.mine.all).toBe(HERO_COPY_DEFAULTS.mine.all)
   })
 
   it('still requires the existing fields', () => {
     expect(heroContentSchema.safeParse({ title: 'Only title' }).success).toBe(false)
   })
 
+  it('leaves no-default fields as stored (a legacy whitespace title still reads)', () => {
+    expect(heroContentSchema.parse({ ...OLD_HERO, title: '  ' }).title).toBe('  ')
+    expect(heroInputSchema.safeParse({ ...OLD_HERO, title: '  ' }).success).toBe(false)
+  })
+
+  it('reads a blank stored headline as the default H1', () => {
+    expect(heroContentSchema.parse({ ...OLD_HERO, statement: '' }).statement).toBe(HERO_COPY_DEFAULTS.statement)
+  })
+})
+
+describe('heroInputSchema (editor and PATCH)', () => {
   it('rejects an empty headline (the landing H1)', () => {
-    const result = heroContentSchema.safeParse({ ...OLD_HERO, statement: '' })
+    const result = heroInputSchema.safeParse({ ...OLD_HERO, statement: '' })
 
     expect(result.success).toBe(false)
     expect(result.error?.issues[0]).toMatchObject({ message: 'Headline is required', path: ['statement'] })
+  })
+
+  it('rejects blank required copy, inline at its path', () => {
+    const result = heroInputSchema.safeParse({ ...OLD_HERO, mine: { heading: ' ' } })
+
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0]).toMatchObject({ message: REQUIRED_COPY_MESSAGE, path: ['mine', 'heading'] })
+  })
+
+  it('still fills missing keys with the defaults', () => {
+    expect(heroInputSchema.parse(OLD_HERO)).toEqual({ ...OLD_HERO, ...HERO_COPY_DEFAULTS })
+  })
+})
+
+describe('input schemas: required copy vs optional facts', () => {
+  it('systems: every string is required, heading included', () => {
+    expect(systemsInputSchema.safeParse({ ...OLD_SYSTEMS, heading: '' }).success).toBe(false)
+    expect(systemsInputSchema.safeParse({ ...OLD_SYSTEMS, status: { count: { soon: '' } } }).success).toBe(false)
+    expect(systemsInputSchema.safeParse(OLD_SYSTEMS).success).toBe(true)
+  })
+
+  it('contact: blank errors, labels and buttons are rejected; the facts and placeholders may be blank', () => {
+    for (const blank of [
+      { heading: '' },
+      { form: { submit: '' } },
+      { form: { nameLabel: '' } },
+      { form: { errors: { name: '' } } },
+    ]) {
+      expect(contactInputSchema.safeParse(blank).success).toBe(false)
+    }
+    const facts = contactInputSchema.parse({
+      replyTime: '',
+      privacyUrl: '',
+      form: { privacyLinkText: '', namePlaceholder: '', emailPlaceholder: '', messagePlaceholder: '' },
+    })
+    expect(facts.replyTime).toBe('')
+    expect(facts.form.privacyLinkText).toBe('')
+  })
+
+  it('footer: blank nav and help copy rejected; privacyLinkText may be blank; link URLs follow the link rule', () => {
+    expect(footerInputSchema.safeParse({ ...OLD_FOOTER, nav: { contact: '' } }).success).toBe(false)
+    expect(footerInputSchema.safeParse({ ...OLD_FOOTER, signInHelpLink: '' }).success).toBe(false)
+    expect(footerInputSchema.parse({ ...OLD_FOOTER, privacyLinkText: '' }).privacyLinkText).toBe('')
+    for (const url of ['http://x.example', 'privacy', '//evil.example', '/\t/evil.example', 'javascript:alert(1)']) {
+      const result = footerInputSchema.safeParse({ ...OLD_FOOTER, links: [{ label: 'L', url }] })
+      expect(result.success, url).toBe(false)
+      expect(result.error?.issues[0]).toMatchObject({ message: FOOTER_LINK_URL_MESSAGE, path: ['links', 0, 'url'] })
+    }
+    for (const url of ['https://x.example/privacy', '/privacy', '/นโยบาย', '/docs/a%20b.pdf']) {
+      expect(footerInputSchema.safeParse({ ...OLD_FOOTER, links: [{ label: 'L', url }] }).success, url).toBe(true)
+    }
+  })
+
+  it('pillars: the URL must be https (or null), linkLabel and heading may be blank, copy may not', () => {
+    const item = (url: string | null) => ({ ...OLD_PILLAR, url })
+    expect(pillarsInputSchema.safeParse({ heading: '', items: [item(null)] }).success).toBe(true)
+    expect(pillarsInputSchema.safeParse({ heading: '', items: [item('https://dxt.example')] }).success).toBe(true)
+    const http = pillarsInputSchema.safeParse({ heading: '', items: [item('http://dxt.example')] })
+    expect(http.success).toBe(false)
+    expect(http.error?.issues[0]).toMatchObject({ path: ['items', 0, 'url'], message: 'Enter a full https:// URL, or leave it empty' })
+    expect(pillarsInputSchema.safeParse({ heading: '', items: [item(null)], visit: '' }).success).toBe(false)
+  })
+
+  it('the seeded content passes every input schema (an unchanged Save never fails)', () => {
+    // The harness and seed copy equal the defaults; a parse of {} yields them
+    expect(systemsInputSchema.safeParse({ ...OLD_SYSTEMS, ...SYSTEMS_COPY_DEFAULTS }).success).toBe(true)
+    expect(contactInputSchema.safeParse(CONTACT_CONTENT_DEFAULTS).success).toBe(true)
+    expect(footerInputSchema.safeParse({ ...OLD_FOOTER, ...FOOTER_COPY_DEFAULTS }).success).toBe(true)
+  })
+})
+
+describe('dropBlankStrings', () => {
+  it('drops blank string properties deep in objects and arrays of objects, keeping everything else', () => {
+    expect(
+      dropBlankStrings({ a: '', b: ' x ', c: { d: '  ', e: 0, f: null }, g: [{ h: '' , i: 'y' }], j: ['', 'k'] }),
+    ).toEqual({ b: ' x ', c: { e: 0, f: null }, g: [{ i: 'y' }], j: ['', 'k'] })
   })
 })
 
@@ -231,7 +325,7 @@ describe('footerInputSchema (camelCase shape)', () => {
 
 describe('fallbacks', () => {
   it('PILLARS_FALLBACK has no items and the default section copy', () => {
-    expect(PILLARS_FALLBACK).toEqual({ heading: 'Our Pillars', items: [], ...PILLARS_COPY_DEFAULTS })
+    expect(PILLARS_FALLBACK).toEqual({ heading: '', items: [], ...PILLARS_COPY_DEFAULTS })
   })
 
   it('CONTACT_FALLBACK equals the contact defaults', () => {

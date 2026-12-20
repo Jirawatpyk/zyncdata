@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import type { FooterContent } from '@/lib/validations/content'
+import { safeLinkHref } from '@/lib/content/safe-link'
 import DxtWordmark from './DxtWordmark'
 
 export interface FooterProps {
@@ -22,33 +23,19 @@ export interface FooterProps {
 }
 
 /**
- * footer.links URLs are free text in the CMS schema: only same-site paths and http(s) URLs render
- * (never `//host`, `/\host`, `javascript:` and the like). Null = the link is skipped.
- */
-function footerLinkHref(url: string): { href: string; internal: boolean } | null {
-  const trimmed = url.trim()
-  if (trimmed.startsWith('/')) {
-    return trimmed.startsWith('//') || trimmed.startsWith('/\\') ? null : { href: trimmed, internal: true }
-  }
-  try {
-    const { protocol } = new URL(trimmed)
-    return protocol === 'https:' || protocol === 'http:' ? { href: trimmed, internal: false } : null
-  } catch {
-    return null
-  }
-}
-
-/**
  * Landing footer (Server Component): wordmark + descriptor, sign-in help (contact email when set,
  * otherwise a link to the contact form), the CMS footer links, the optional privacy link, copyright
  * and the decorative arc.
  */
 export default function Footer({ copy, privacyUrl, showAdminLink = false }: FooterProps) {
   const contactEmail = copy.contactEmail?.trim() ?? ''
-  const showPrivacy = privacyUrl.trim() !== '' && copy.privacyLinkText.trim() !== ''
+  // The CMS link rule (safeLinkHref): https URLs and safe same-site paths only; anything else
+  // (http:, javascript:, //host, '/\t/host', a bare relative path) is skipped
+  const privacyHref = safeLinkHref(privacyUrl)
+  const showPrivacy = privacyHref !== null && copy.privacyLinkText.trim() !== ''
   const links = (copy.links ?? []).flatMap((link) => {
-    const target = footerLinkHref(link.url)
-    return target && link.label.trim() !== '' ? [{ label: link.label, ...target }] : []
+    const href = safeLinkHref(link.url)
+    return href && link.label.trim() !== '' ? [{ label: link.label, href, internal: href.startsWith('/') }] : []
   })
 
   return (
@@ -102,7 +89,7 @@ export default function Footer({ copy, privacyUrl, showAdminLink = false }: Foot
             ),
           )}
           {showPrivacy && (
-            <a className="lnk flnk flnk-dim" href={privacyUrl}>
+            <a className="lnk flnk flnk-dim" href={privacyHref ?? undefined}>
               {copy.privacyLinkText}
             </a>
           )}

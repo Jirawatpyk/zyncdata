@@ -7,6 +7,10 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import {
+  heroInputSchema,
+  systemsInputSchema,
+  contactInputSchema,
+  footerStoredSchema,
   heroContentSchema,
   pillarsInputSchema,
   systemsContentSchema,
@@ -104,6 +108,14 @@ describe('supabase/seed.sql landing content', () => {
 
   it('has no [BRACKETED] design placeholders', () => {
     expect(readFileSync(SEED_PATH, 'utf8')).not.toMatch(/\[[A-Z ]+\]/)
+  })
+
+  it('every seeded section passes the editor/PATCH input rules (an unchanged Save never fails)', () => {
+    expect(heroInputSchema.safeParse(seedSection('hero')).success).toBe(true)
+    expect(pillarsInputSchema.safeParse(seedSection('pillars')).success).toBe(true)
+    expect(systemsInputSchema.safeParse(seedSection('systems')).success).toBe(true)
+    expect(contactInputSchema.safeParse(seedSection('contact')).success).toBe(true)
+    expect(footerStoredSchema.safeParse(seedSection('footer')).success).toBe(true)
   })
 })
 

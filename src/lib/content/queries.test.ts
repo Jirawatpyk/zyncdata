@@ -290,6 +290,6 @@ describe('getLandingPageContent', () => {
 
     const result = await getLandingPageContent()
 
-    expect(result.pillars).toEqual({ heading: 'Our Pillars', items: [], ...PILLARS_COPY_DEFAULTS })
+    expect(result.pillars).toEqual({ heading: '', items: [], ...PILLARS_COPY_DEFAULTS })
   })
 })

@@ -197,7 +197,7 @@ export default function FooterEditor({ open, onOpenChange, content }: FooterEdit
                     render={({ field }) => (
                       <FormItem className="flex-1">
                         <FormControl>
-                          <Input placeholder="URL" {...field} />
+                          <Input placeholder="https://… or /path" data-testid={`footer-link-url-${index}`} {...field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>

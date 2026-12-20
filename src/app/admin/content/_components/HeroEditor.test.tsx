@@ -5,19 +5,7 @@ import HeroEditor from './HeroEditor'
 import { createQueryWrapper } from '@/lib/test-utils'
 import { createMockHeroContent } from '@/lib/test-utils/mock-factories'
 
-// Mock TipTap with textarea (per WYSIWYG testing patterns)
 import { HERO_COPY_DEFAULTS } from '@/lib/validations/content'
-
-vi.mock('@/components/patterns/DynamicTipTapEditor', () => ({
-  DynamicTipTapEditor: ({ content, onChange, disabled }: { content?: string; onChange?: (html: string) => void; disabled?: boolean }) => (
-    <textarea
-      data-testid="mock-editor"
-      defaultValue={content}
-      disabled={disabled}
-      onChange={(e) => onChange?.(e.target.value)}
-    />
-  ),
-}))
 
 vi.mock('@/lib/admin/mutations/content', () => ({
   useUpdateSection: vi.fn(() => ({
@@ -93,10 +81,26 @@ describe('HeroEditor', () => {
     expect(mockMutateAsync).not.toHaveBeenCalled()
   })
 
-  it('renders the WYSIWYG editor for description field', () => {
+  it('edits the description as plain text (no rich-text editor)', () => {
+    renderEditor({ content: createMockHeroContent({ description: 'From DxT.' }) })
+
+    const description = screen.getByTestId('hero-description-input')
+    expect(description.tagName).toBe('TEXTAREA')
+    expect(description).toHaveValue('From DxT.')
+  })
+
+  it('opens a description saved as rich text (older rows) as its text', () => {
+    renderEditor({ content: createMockHeroContent({ description: '<p>From <strong>DxT</strong>.</p><p>Hi</p>' }) })
+
+    expect(screen.getByTestId('hero-description-input')).toHaveValue('From DxT. Hi')
+  })
+
+  it('says saves are drafts and that the title is the site name, not page copy', () => {
     renderEditor()
 
-    expect(screen.getByTestId('mock-editor')).toBeInTheDocument()
+    expect(screen.getByText(/saved as a draft until you publish/)).toBeInTheDocument()
+    expect(screen.queryByText(/go live immediately/)).not.toBeInTheDocument()
+    expect(screen.getByText('Site name (browser tab and link previews) *')).toBeInTheDocument()
   })
 
   it('calls onOpenChange(false) when cancel is clicked', async () => {
@@ -168,7 +172,7 @@ describe('HeroEditor', () => {
     await waitFor(() => {
       expect(mockMutateAsync).toHaveBeenCalledWith({
         section: 'hero',
-        content: { ...content, statement: 'New headline' },
+        content: { ...content, description: 'Desc', statement: 'New headline' },
       })
     })
   })

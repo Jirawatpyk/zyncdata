@@ -116,7 +116,7 @@ describe('Footer', () => {
       expect(status.compareDocumentPosition(privacy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     })
 
-    it('skips links whose URL is not a same-site path or http(s)', () => {
+    it('skips links whose URL is not a safe same-site path or https (the CMS link rule)', () => {
       renderFooter({
         copy: {
           links: [
@@ -125,14 +125,32 @@ describe('Footer', () => {
             { label: 'Backslash', url: '/\\evil.example' },
             { label: 'Data', url: 'data:text/html,hi' },
             { label: 'Relative', url: 'terms' },
-            { label: 'Safe', url: 'http://dxt.example/help' },
+            { label: 'Plain http', url: 'http://dxt.example/help' },
+            { label: 'Tab trick', url: '/\t/evil.example' },
+            { label: 'Newline trick', url: '/\n/evil.example' },
+            { label: 'Safe', url: 'https://dxt.example/help' },
+            { label: 'Path', url: '/help' },
           ],
         },
       })
-      for (const name of ['Script', 'Proto relative', 'Backslash', 'Data', 'Relative']) {
+      for (const name of ['Script', 'Proto relative', 'Backslash', 'Data', 'Relative', 'Plain http', 'Tab trick', 'Newline trick']) {
         expect(screen.queryByText(name)).not.toBeInTheDocument()
       }
-      expect(screen.getByRole('link', { name: 'Safe' })).toHaveAttribute('href', 'http://dxt.example/help')
+      expect(screen.getByRole('link', { name: 'Safe' })).toHaveAttribute('href', 'https://dxt.example/help')
+      expect(screen.getByRole('link', { name: 'Path' })).toHaveAttribute('href', '/help')
+    })
+
+    it('keeps same-site paths with Thai characters or encoded spaces (rendered percent-encoded)', () => {
+      renderFooter({
+        copy: {
+          links: [
+            { label: 'Policy', url: '/นโยบาย' },
+            { label: 'Doc', url: '/docs/a%20b.pdf' },
+          ],
+        },
+      })
+      expect(screen.getByRole('link', { name: 'Policy' })).toHaveAttribute('href', '/%E0%B8%99%E0%B9%82%E0%B8%A2%E0%B8%9A%E0%B8%B2%E0%B8%A2')
+      expect(screen.getByRole('link', { name: 'Doc' })).toHaveAttribute('href', '/docs/a%20b.pdf')
     })
   })
 
