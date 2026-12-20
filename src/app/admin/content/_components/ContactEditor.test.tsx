@@ -50,7 +50,8 @@ describe('ContactEditor', () => {
     renderEditor()
 
     expect(screen.getByTestId('contact-heading-input')).toHaveValue('Contact DxT')
-    expect(screen.getByTestId('contact-form-heading-input')).toHaveValue('Talk to DxT')
+    // the hero form is gone: its heading is not edited (kept in the schema and on save)
+    expect(screen.queryByTestId('contact-form-heading-input')).not.toBeInTheDocument()
     expect(screen.getByTestId('contact-form-submit-input')).toHaveValue('Send to DxT')
     expect(screen.getByTestId('contact-form-sentTitle-input')).toHaveValue('Thanks, {name}.')
     expect(screen.getByTestId('contact-form-rateLimitedNoEmail-input')).toHaveValue(
@@ -117,6 +118,22 @@ describe('ContactEditor', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
+  it('keeps a stored form heading on save though it has no input (the hero form is gone)', async () => {
+    const mutateAsync = mockMutation()
+    const user = userEvent.setup()
+    const base = createMockContactContent()
+    const content = { ...base, form: { ...base.form, heading: 'Write to us' } }
+    renderEditor({ content })
+
+    await user.type(screen.getByTestId('contact-replyTime-input'), '2 working days')
+    await user.click(screen.getByTestId('contact-submit-button'))
+
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1))
+    const saved = mutateAsync.mock.calls[0][0].content as typeof content
+    expect(saved.form.heading).toBe('Write to us')
+    expect(saved.replyTime).toBe('2 working days')
+  })
+
   it('calls onOpenChange(false) when cancel is clicked', async () => {
     const user = userEvent.setup()
     const onOpenChange = vi.fn()
@@ -131,6 +148,8 @@ describe('ContactEditor', () => {
     renderEditor()
 
     for (const path of leafPaths(CONTACT_CONTENT_DEFAULTS)) {
+      // form.heading named the hero's form, which is gone: kept in the schema, not edited
+      if (path === 'form.heading') continue
       expect(screen.getByTestId(`contact-${path.replaceAll('.', '-')}-input`)).toBeInTheDocument()
     }
   })

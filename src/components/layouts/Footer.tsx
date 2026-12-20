@@ -20,14 +20,17 @@ export interface FooterProps {
   privacyUrl: string
   /** Signed in with an admin or super_admin role: show the small Dashboard link to /admin */
   showAdminLink?: boolean
+  /** Signed in (getLandingViewer, aal2): the sign-in help line has nothing left to help with */
+  signedIn?: boolean
 }
 
 /**
  * Landing footer (Server Component): wordmark + descriptor, sign-in help (contact email when set,
- * otherwise a link to the contact form), the CMS footer links, the optional privacy link, copyright
- * and the decorative arc.
+ * otherwise a link to the contact form; hidden once signed in), the CMS footer links, the optional
+ * privacy link and the copyright. From 1024 the lockup sits left and the rest right, on the content
+ * edges (landing.css .fsec).
  */
-export default function Footer({ copy, privacyUrl, showAdminLink = false }: FooterProps) {
+export default function Footer({ copy, privacyUrl, showAdminLink = false, signedIn = false }: FooterProps) {
   const contactEmail = copy.contactEmail?.trim() ?? ''
   // The CMS link rule (safeLinkHref): https URLs and safe same-site paths only; anything else
   // (http:, javascript:, //host, '/\t/host', a bare relative path) is skipped
@@ -40,23 +43,13 @@ export default function Footer({ copy, privacyUrl, showAdminLink = false }: Foot
 
   return (
     <footer className="ftr">
-      <svg
-        className="farc"
-        aria-hidden="true"
-        width="260"
-        height="130"
-        viewBox="0 0 260 130"
-        fill="none"
-      >
-        <path d="M15 130 A115 115 0 0 1 245 130" stroke="var(--p)" strokeWidth="18" strokeLinecap="round" />
-      </svg>
       <div className="sec fsec">
         <span className="flock">
           <DxtWordmark role="img" aria-label="DxT" />
           <span className="fdesc">{copy.descriptor}</span>
         </span>
         <span className="copy">
-          {contactEmail ? (
+          {signedIn ? null : contactEmail ? (
             <span className="fhelp">
               {copy.signInHelp}{' '}
               <a className="lnk flnk flnk-mail" href={`mailto:${contactEmail}`}>

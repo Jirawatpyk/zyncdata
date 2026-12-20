@@ -57,6 +57,15 @@ describe('SystemsEditor', () => {
     expect(screen.getByTestId('systems-openAria-input')).toHaveValue('{name}, {status}. Open: {desc} (opens in a new tab)')
   })
 
+  it('edits the featured card action (signed in), with a hint', () => {
+    renderEditor({ content: createMockSystemsContent({ openCta: 'Launch' }) })
+
+    const input = screen.getByTestId('systems-openCta-input')
+    expect(input).toHaveValue('Launch')
+    expect(input).toHaveAccessibleName('Featured card action (signed in)')
+    expect(input).toHaveAccessibleDescription(/opens the system in a new tab/)
+  })
+
   it('lists the placeholders a template must keep', () => {
     renderEditor()
 

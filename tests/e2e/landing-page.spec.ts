@@ -16,14 +16,61 @@ test.describe('Landing Page', () => {
     await expect(nav.getByRole('link', { name: 'Systems' })).toHaveAttribute('href', '#systems')
 
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-    // hero form (signed out)
-    await expect(page.locator('#talk')).toBeVisible()
-    await expect(page.locator('#h-name')).toBeVisible()
+    // hero actions (signed out): Sign in, then Talk to DxT (the page's one form is in #contact)
+    const actions = page.locator('#top .hcta')
+    await expect(actions.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/auth/login')
+    await expect(actions.getByRole('link', { name: 'Talk to DxT' })).toHaveAttribute('href', '#contact-h')
+    await expect(page.locator('#talk')).toHaveCount(0)
+    await expect(page.locator('#h-name')).toHaveCount(0)
+    await expect(page.locator('form')).toHaveCount(1)
 
     await expect(page.getByRole('region', { name: 'Systems' })).toBeVisible()
     await expect(page.locator('#contact-h')).toBeVisible()
     await expect(page.locator('#c-name')).toBeVisible()
     await expect(page.locator('footer')).toBeVisible()
+  })
+
+  test('"Talk to DxT" lands on the contact heading; the next Tab is the form\'s first field', async ({ page }) => {
+    await page.locator('#top .hcta').getByRole('link', { name: 'Talk to DxT' }).press('Enter')
+    await expect(page).toHaveURL(/#contact-h$/)
+    await expect(page.locator('#contact-h')).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(page.locator('#c-name')).toBeFocused()
+  })
+
+  test('the spine ends at the DxT node in #contact: one segment, no bowl', async ({ page }) => {
+    const contact = page.locator('#contact')
+    await expect(contact.locator(':scope > .spn')).toHaveCount(1)
+    await expect(contact.locator(':scope > .spn-h')).toHaveCount(1)
+    const node = contact.locator('.spn-end')
+    await expect(node).toHaveCount(1)
+    await expect(node).toHaveAttribute('aria-hidden', 'true')
+    await expect(page.locator('.bowl, .cpanel')).toHaveCount(0)
+    // the jump lights it (and every line node above it): nothing is left dark
+    await page.locator('#top .hcta').getByRole('link', { name: 'Talk to DxT' }).click()
+    await expect(page.locator('.spn-n.off, .spn-end.off')).toHaveCount(0)
+    // the Systems and Contact segments share one x
+    const xs = await page.evaluate(() =>
+      ['#systems > .spn', '#contact > .spn'].map((s) => {
+        const r = document.querySelector(s)!.getBoundingClientRect()
+        return r.left + r.width / 2
+      }),
+    )
+    expect(Math.abs(xs[0] - xs[1])).toBeLessThan(0.6)
+  })
+
+  test('phones (below 768): no spine line, the 20px page padding, nodes kept as markers', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    for (const s of ['#systems > .spn', '#systems > .spn-h', '#contact > .spn', '#contact > .spn-h']) {
+      await expect(page.locator(s)).toBeHidden()
+    }
+    const box = await page.locator('#systems .rows').boundingBox()
+    expect(box!.x).toBe(20)
+    expect(box!.width).toBe(350)
+    // each line keeps its node, inline before its heading; the DxT node stands above the Contact heading
+    await expect(page.locator('#systems .rhead > .spn-n').first()).toBeVisible()
+    await expect(page.locator('#contact > .spn-end')).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
   })
 
   test('systems are grouped in one row per business line', async ({ page }) => {
@@ -34,6 +81,19 @@ test.describe('Landing Page', () => {
     await expect(systems.getByRole('heading', { level: 3, name: 'DxT Smart Platform' })).toBeVisible()
     await expect(systems.getByRole('heading', { level: 3, name: 'DxT Solutions' })).toBeVisible()
     await expect(systems.getByRole('heading', { level: 3, name: 'DxT Game' })).toBeVisible()
+    // one spine on the left (one line, one head light, one node per line); no right rail
+    await expect(systems.locator(':scope > .spn')).toHaveCount(1)
+    await expect(systems.locator(':scope > .spn-h')).toHaveCount(1)
+    expect(await systems.locator('.row .rhead > .spn-n').count()).toBe(await rows.count())
+    await expect(systems.locator('.rail, .rh, .rn, .rs-r')).toHaveCount(0)
+  })
+
+  test('status unknown never features: the seed lines (TINEDY, ENEOS never checked) have no featured card', async ({ page }) => {
+    // the featured card itself is covered end to end in landing-page-featured.spec.ts
+    for (const name of ['DxT Smart Platform', 'DxT Solutions']) {
+      const row = page.locator('#systems .row', { has: page.getByRole('heading', { level: 3, name }) })
+      await expect(row.locator('.sfeat')).toHaveCount(0)
+    }
   })
 
   test('signed out: system cards go to sign-in with a return target, never to a system URL', async ({ page }) => {
@@ -64,15 +124,16 @@ test.describe('Landing Page', () => {
     const chip = page.locator('#systems').getByRole('button', { name: 'SLS, Coming soon' })
     await chip.scrollIntoViewIfNeeded()
     await expect(chip).toHaveAttribute('data-on', 'false')
-    const pipe = chip.locator('xpath=ancestor::div[contains(@class,"pipe")]')
+    // the panel is a Popover portalled into #dx-portal (one open at a time)
+    const tip = page.locator('#dx-portal .ctip')
 
     // mouse hover opens it (a click on a hovered chip closes it again, as in the comp)
     await chip.hover()
     await expect(chip).toHaveAttribute('data-on', 'true')
-    await expect(pipe.locator('.ctip')).toHaveText('Speech & Language Services for enterprise communication')
+    await expect(tip).toHaveText('Speech & Language Services for enterprise communication')
     await page.keyboard.press('Escape')
     await expect(chip).toHaveAttribute('data-on', 'false')
-    await expect(pipe.locator('.ctip')).toHaveCount(0)
+    await expect(tip).toHaveCount(0)
 
     // a tap (click without hover) pins it
     await page.mouse.move(0, 0)

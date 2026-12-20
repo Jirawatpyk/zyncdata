@@ -48,8 +48,9 @@ const SECTION_FIELDS: Field[] = [
   },
 ]
 
+// form.heading is not listed: it named the hero's form, and the landing now has one form, in the
+// closing section (named by the section heading). It stays in the schema and is kept on save.
 const FORM_FIELDS: Field[] = [
-  { name: 'form.heading', label: 'Form heading (hero)' },
   { name: 'form.nameLabel', label: 'Name label' },
   { name: 'form.emailLabel', label: 'Email label' },
   { name: 'form.messageLabel', label: 'Message label' },

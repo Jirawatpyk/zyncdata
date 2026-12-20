@@ -12,7 +12,7 @@ export interface StatusLineProps {
 /**
  * A system's visible status line ('Online · checked 2 min ago', 'Coming soon', ...). With a check
  * time it renders through CheckAge, so the time stays true after load without a hydration
- * mismatch. Server Component (shared by the hero's "Your systems" pills and the system cards).
+ * mismatch. Server Component (used by the system cards).
  */
 export default function StatusLine({ system, copy, renderedAt }: StatusLineProps) {
   const { status, lastCheckedAt } = system

@@ -14,14 +14,31 @@ import { safeHttpsUrl, safeLinkHref } from '@/lib/content/safe-link'
 export const HERO_COPY_DEFAULTS = {
   statement: 'One portal to access and monitor all DxT systems.',
   legend: {
+    // Retired from the page (the legend now leads with the online count); kept so stored rows parse
     total: '{total} {systems}:',
     lastCheck: 'last check {t} ago',
+    // Replaces lastCheck once the newest check is older than 12 hours (the status may be out of date)
+    stale: 'Last known status, checked {t} ago',
     liveNone: 'Systems are being added to the portal.',
   },
+  // The hero's system hub, read by screen readers (the toolbar's name, a node's description)
   arc: {
     label: 'DxT systems. Arrow keys move between systems.',
     focusText: '{desc}. Press Enter to show it in the Systems list.',
   },
+  // The hub's overflow node when more systems exist than fit: visible text and accessible name
+  hub: {
+    more: '+{n}',
+    moreAria: '{n} more systems. Show the Systems list.',
+  },
+  // The hero's two actions. signIn: signed out, to the sign-in page; mySystems: signed in, to the
+  // Systems list (it replaces signIn); talk: both states, to the contact form's heading
+  actions: {
+    signIn: 'Sign in',
+    talk: 'Talk to DxT',
+    mySystems: 'Your systems',
+  },
+  // Retired from the page (the signed-in panel left the hero); kept so stored rows parse
   mine: {
     heading: 'Your systems',
     all: 'See all systems',
@@ -44,6 +61,8 @@ export const SYSTEMS_COPY_DEFAULTS = {
   subtitle: 'Every DxT system in the portal, grouped by business line, with its current status.',
   signedOutNote: 'Sign in to open the systems that are online.',
   signInCta: 'Sign in to open',
+  // The featured card's visible action when signed in (it opens the system in a new tab)
+  openCta: 'Open',
   empty: 'Systems are being added to the portal.',
   emptyLink: 'Talk to DxT',
   openAria: '{name}, {status}. Open: {desc} (opens in a new tab)',
@@ -203,6 +222,8 @@ function heroShape(mode: Mode) {
     statement: requiredField('Headline is required', mode).default(HERO_COPY_DEFAULTS.statement),
     legend: textGroup(HERO_COPY_DEFAULTS.legend, mode),
     arc: textGroup(HERO_COPY_DEFAULTS.arc, mode),
+    hub: textGroup(HERO_COPY_DEFAULTS.hub, mode),
+    actions: textGroup(HERO_COPY_DEFAULTS.actions, mode),
     mine: textGroup(HERO_COPY_DEFAULTS.mine, mode),
   })
 }

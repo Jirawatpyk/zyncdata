@@ -30,7 +30,9 @@ body:has(.dx) {
   --p: var(--dxt-primary);
   --s: var(--dxt-secondary);
   --a: var(--dxt-accent);
-  --btn: color-mix(in srgb, var(--s) 62%, #1b2329);
+  /* The action colour: the theme primary deepened into the charcoal (white on it >= 4.5:1, it on a
+     field >= 3:1 for every scheme; palette-contrast.test.ts). --s has no landing consumer. */
+  --btn: color-mix(in srgb, var(--p) 45%, #1b2329);
   --mint: color-mix(in srgb, var(--a) 16%, #ffffff);
   --sage: color-mix(in srgb, var(--p) 16%, #e4eeec);
   --line: color-mix(in srgb, var(--p) 30%, #b8c8c6);
@@ -38,6 +40,19 @@ body:has(.dx) {
   --line3: color-mix(in srgb, var(--p) 30%, #a6b4b2);
   --fldb: color-mix(in srgb, var(--p) 30%, #5e747a);
   --fldbg: color-mix(in srgb, var(--a) 8%, #ffffff);
+  /* shadcn/ui tokens on the dark charcoal surface. The landing's shadcn parts read these; the
+     #dx-portal (tooltips, popovers) inherits them, so stock content renders white on charcoal ink */
+  --background: #1b2329;
+  --foreground: #ffffff;
+  --muted-foreground: #c9d6da;
+  --primary: #ffffff;
+  --primary-foreground: #1b2329;
+  --ring: var(--a);
+  --border: rgba(255, 255, 255, 0.14);
+  --popover: #ffffff;
+  --popover-foreground: #1b2329;
+  /* inflates rounded-*: small parts pass explicit radii */
+  --radius: 1.75rem;
   /* --dx-font is the theme font stack (getThemeFontVar), set inline by the layout */
   font-family: var(--dx-font, var(--font-nunito)), system-ui, sans-serif;
   /* the comp renders without Tailwind preflight's html line-height:1.5 */
@@ -61,18 +76,43 @@ body:has(.dx) {
   background: color-mix(in srgb, var(--a) 55%, #ffffff);
   color: #1b2329;
 }
+/* shadcn/ui tokens on the light surfaces (forms, Systems, closing section) */
+.dx .light {
+  --background: #ffffff;
+  --foreground: #1b2329;
+  --card: #ffffff;
+  --card-foreground: #1b2329;
+  --muted-foreground: #3b4a52;
+  --primary: var(--btn);
+  --primary-foreground: #ffffff;
+  --ring: var(--btn);
+  --input: var(--fldb);
+  --border: var(--line2);
+  --destructive: #b42318;
+}
 
 /* ── Keyframes ─────────────────────────────────────────────────────────── */
 
-@keyframes dx-draw {
+@keyframes dx-beam {
   from {
-    stroke-dasharray: 0 var(--P);
+    stroke-dashoffset: 1;
   }
 }
-@keyframes dx-settle {
+@keyframes dx-fade {
   from {
     opacity: 0;
-    transform: translate(var(--dx), var(--dy)) scale(0.3);
+  }
+}
+@keyframes dx-node {
+  from {
+    opacity: 0;
+    scale: 0.9;
+  }
+}
+@keyframes dx-core {
+  from {
+    opacity: 0;
+    scale: 0.94;
   }
 }
 @keyframes dx-spin {
@@ -92,6 +132,17 @@ body:has(.dx) {
     transform: translateY(10px);
   }
 }
+/* the sent card's arrival: the white is opaque from its first frame, only its place settles */
+@keyframes dx-sent {
+  from {
+    transform: translateY(6px) scale(0.985);
+  }
+}
+@keyframes dx-in {
+  from {
+    opacity: 0;
+  }
+}
 @keyframes dx-ck {
   from {
     opacity: 0;
@@ -103,33 +154,89 @@ body:has(.dx) {
     box-shadow: 0 0 0 14px color-mix(in srgb, var(--a) 60%, transparent);
   }
 }
+/* the spine's line grows down from its top */
 @keyframes dx-rail {
   from {
     transform: scaleY(0);
   }
 }
-@keyframes dx-rh {
+/* the spine's head: down the line, fading over the last 1% (a few dozen px of a long section) as
+   the next segment's head takes over at the seam */
+@keyframes dx-spn-h {
   from {
     transform: translateY(-100%);
+    opacity: 1;
+  }
+  99% {
+    opacity: 1;
+  }
+  to {
+    transform: none;
+    opacity: 0;
   }
 }
+/* a spine node's light (pre-hydration only, scroll-linked; then spine-motion's one-shot .off) */
 @keyframes dx-lit {
   from {
     opacity: 0;
     transform: scale(0.3);
   }
 }
-
-/* ── Load motion (arc draw, node settle, H1 words) and small animations ── */
-
-.dx .arc {
-  stroke-dasharray: var(--L) calc(var(--P) - var(--L));
-  stroke-dashoffset: var(--o);
-  animation: dx-draw 1.2s cubic-bezier(0.6, 0, 0.2, 1) 0.1s both;
+/* an online status dot's one pulse: a ring out of the dot. The ring grows on the confident
+   ease-out (dx-pz) while its ink holds, then fades on its own linear track (dx-pz-o), so it is
+   still legible at full size rather than gone by the time it has grown */
+@keyframes dx-pz {
+  from {
+    transform: scale(0.34);
+  }
 }
-.dx .node {
-  animation: dx-settle 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+@keyframes dx-pz-o {
+  from {
+    opacity: 0.8;
+  }
+  40% {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 0;
+  }
 }
+/* the Contact segment's head: it takes over from the Systems head over its first 3% (no static
+   dot waiting at the seam) and goes into the DxT node over its last 3% */
+@keyframes dx-spn-e {
+  from {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  3% {
+    opacity: 1;
+  }
+  97% {
+    opacity: 1;
+  }
+  to {
+    transform: none;
+    opacity: 0;
+  }
+}
+/* the DxT node's wordmark before hydration (pre-hydration only, scroll-linked, as dx-lit) */
+@keyframes dx-dim {
+  from {
+    opacity: 0.55;
+  }
+}
+/* a line photo's scroll drift */
+@keyframes dx-par {
+  from {
+    transform: translate3d(0, -4%, 0);
+  }
+  to {
+    transform: translate3d(0, 4%, 0);
+  }
+}
+
+/* ── Load motion (H1 words; the hub's entrance is with the hub) and small animations ── */
+
 .dx .spin {
   animation: dx-spin 0.8s linear infinite;
 }
@@ -143,25 +250,37 @@ body:has(.dx) {
 .dx .ck {
   animation: dx-ck 0.24s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both;
 }
-.dx [data-in] .arc,
-.dx [data-in] .node,
-.dx [data-in] .wd {
-  animation: none;
+/* The Contact sent card replaces the form card in the same frame: the white surface never fades
+   (no grey dip over the charcoal), it settles into place; only its words fade in, the check after
+   them (.ck). Reduced motion and .rm: the instant swap (the Reduced block). */
+.dx .sc-c {
+  animation: dx-sent 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.dx .sc-c > :not(.ckm) {
+  animation: dx-in 0.2s cubic-bezier(0, 0, 0.2, 1) 0.04s both;
 }
 
 /* ── Transitions and pressed state ─────────────────────────────────────── */
 
-.dx .nd {
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.dx .nb:focus-visible .nd {
-  transform: scale(1.3);
-}
 .dx .sf {
   transition:
     transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
     box-shadow 0.18s,
     background-color 0.2s;
+}
+/* a live card's surface settles back faster than it lifts (140ms out, 180ms in on hover/focus) */
+.dx a.scd .sf {
+  transition-duration: 0.14s;
+}
+/* keyboard focus lifts a live card's surface like hover does (Hover block: pointer only) */
+.dx a.scd:focus-visible .sf {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 26px -16px rgba(27, 35, 41, 0.5);
+  transition-duration: 0.18s;
+}
+.dx a.scd.sfeat:focus-visible .sf {
+  transform: translateY(-3px);
+  box-shadow: 0 28px 52px -26px rgba(27, 35, 41, 0.5);
 }
 .dx .pa {
   transition: transform 0.25s;
@@ -204,6 +323,9 @@ body:has(.dx) {
 
 /* ── Focus rings ───────────────────────────────────────────────────────── */
 
+/* One recipe, outlines only (shadcn parts on the landing add focus-visible:ring-0).
+   Dark surfaces: a 3px accent outline. Light surfaces: a 2px --btn outline, and a field's border
+   turns --btn too. Dark bits inside a light surface (.dk) keep the dark recipe. */
 .dx a:focus-visible,
 .dx button:focus-visible,
 .dx input:focus-visible,
@@ -211,66 +333,24 @@ body:has(.dx) {
   outline: 3px solid var(--a);
   outline-offset: 3px;
 }
-.dx .light a:focus-visible,
-.dx .light button:focus-visible,
-.dx .light input:focus-visible,
-.dx .light textarea:focus-visible {
-  outline-color: #1b2329;
+.dx .light :is(a, button, input, textarea):focus-visible {
+  outline: 2px solid var(--btn);
+  outline-offset: 2px;
+}
+.dx .light :is([data-slot='input'], [data-slot='textarea']):focus-visible:not([aria-invalid='true']) {
+  border-color: var(--btn);
 }
 .dx .light .dk a:focus-visible {
-  outline-color: var(--a);
-}
-.dx .nb:focus-visible {
-  outline: 3px solid #ffffff;
-  outline-offset: 2px;
-  box-shadow:
-    0 0 0 2px #1b2329,
-    0 0 0 7px #1b2329;
+  outline: 3px solid var(--a);
+  outline-offset: 3px;
 }
 
 /* ── Form fields ───────────────────────────────────────────────────────── */
 
-.dx .fld {
-  width: 100%;
-  min-width: 0;
-  height: 48px;
-  box-sizing: border-box;
-  padding: 0 16px;
-  border-radius: 999px;
-  border: 1.5px solid var(--fldb);
-  background: var(--fldbg);
-  color: #1b2329;
-  font: inherit;
-  font-size: 16px;
-  caret-color: var(--btn);
-}
-/* Placeholders (CMS, empty by default): the body-muted ink, about 8.8:1 on the field (preflight's
-   50% currentColor is about 3.2:1) */
-.dx .fld::placeholder {
-  color: #3b4a52;
-  opacity: 1;
-}
-.dx .fld[aria-disabled='true'] {
-  opacity: 0.6;
-}
-.dx button[aria-disabled='true'] {
-  cursor: progress !important;
-}
+/* The fields are shadcn Input/Textarea/Label (ContactForm); their DxT look is in utilities there */
 .dx .scard:focus-visible {
   outline: 3px solid var(--a);
   outline-offset: 3px;
-}
-.dx textarea.fld {
-  height: auto;
-  min-height: 128px;
-  padding: 12px 16px;
-  border-radius: 22px;
-  line-height: 1.5;
-  resize: vertical;
-}
-.dx .fld[aria-invalid='true'] {
-  border-color: #b42318;
-  background: #fff6f5;
 }
 
 /* ── Shared text bits ──────────────────────────────────────────────────── */
@@ -298,30 +378,8 @@ body:has(.dx) {
   text-decoration-thickness: 2px;
 }
 
-/* ── Form bar and sent card layout ─────────────────────────────────────── */
+/* ── Sent card layout ──────────────────────────────────────────────────── */
 
-.dx .fw {
-  max-width: 720px;
-  margin-left: auto;
-  margin-right: auto;
-  box-sizing: border-box;
-}
-.dx .fbar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 10px 14px;
-  padding: 16px;
-  border-radius: 28px;
-}
-.dx .fbar textarea.fld {
-  min-height: 72px;
-}
-.dx .fa > button {
-  width: 100%;
-}
-.dx .fh {
-  margin: 0;
-}
 .dx .scard {
   display: flex;
   flex-wrap: wrap;
@@ -331,33 +389,39 @@ body:has(.dx) {
   border-radius: 28px;
 }
 
-/* ── Contact form (ContactForm: hero bar and closing card) ─────────────── */
+/* ── Contact form (ContactForm: the closing card, the page's only form) ─── */
 
-.dx .fslot-h {
-  margin-top: clamp(16px, 1.6vw, 24px);
-}
 .dx .fslot-c {
   margin-top: 32px;
 }
-/* Sent: the slot keeps the form's height (inline min-height) and centres the card in it */
-.dx .fslot-sent {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
+/* Sent: the card stands where the form card stood (its top level with the DxT node's and the
+   heading's from 1024, right under the lead below 1024), and the slot settles once from the form's
+   height to the card's (ContactForm: one WAAPI height animation, 0.3s on the ease-out; never under
+   reduced motion or .rm). While it settles (.fslot-settle) the white is a layer behind the card that
+   starts at the form card's height and ends at the sent card's: the form card reads as shrinking
+   into the sent card, never cut. Its height tracks the slot's animated height linearly
+   (--sk * 100% + --sc, set by ContactForm), so the one animation drives both; the card's own shadow
+   waits so it does not fall on the white below it. */
+.dx .fslot-settle {
+  position: relative;
+  isolation: isolate;
 }
-.dx .fcard {
+.dx .fslot-settle::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  width: 100%;
+  max-width: 680px;
+  height: calc(var(--sk, 1) * 100% + var(--sc, 0px));
+  border-radius: 32px;
   background: #ffffff;
-  color: #1b2329;
-  text-align: left;
+  box-shadow: 0 32px 64px -28px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
 }
-.dx .fht {
-  min-width: 0;
-  font-size: clamp(20px, 4.5vw + 4px, 24px);
-  line-height: 1.2;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  text-wrap: balance;
-  overflow-wrap: anywhere;
+.dx .fslot-settle > .sc-c {
+  box-shadow: none;
 }
 .dx .fcol {
   min-width: 0;
@@ -365,35 +429,12 @@ body:has(.dx) {
   flex-direction: column;
   gap: 4px;
 }
-.dx .flab {
-  font-size: 14px;
-  line-height: 1.4;
-  font-weight: 700;
-  color: #3b4a52;
-}
 .dx .ferr {
   margin: 2px 0 0 8px;
   font-size: 14px;
   line-height: 1.4;
   font-weight: 600;
   color: #8a1c1c;
-}
-.dx .fbtn {
-  height: 52px;
-  padding: 0 26px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--btn);
-  color: #ffffff;
-  font: inherit;
-  font-size: 18px;
-  font-weight: 700;
-  white-space: nowrap;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
 }
 .dx .fspin {
   width: 16px;
@@ -404,7 +445,7 @@ body:has(.dx) {
   border-top-color: #ffffff;
 }
 .dx .falert {
-  margin: 14px auto 0;
+  margin: 14px 0 0;
   padding: 12px 20px;
   border-radius: 16px;
   background: #fdecec;
@@ -423,23 +464,20 @@ body:has(.dx) {
   font-weight: 700;
   overflow-wrap: anywhere;
 }
+/* The notes under the card (reply time, privacy) sit on the Contact band's charcoal (.dk, the dark
+   focus ring): secondary ink, white links, on the card's left edge like the rest of the section */
 .dx .fnote {
-  margin: 10px auto 0;
+  margin: 10px 0 0;
+  max-width: 680px;
+  box-sizing: border-box;
+  padding: 0 8px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
   gap: 0 20px;
   font-size: 14px;
   line-height: 1.5;
   color: #c9d6da;
-}
-.dx .fnote-h {
-  width: fit-content;
-  box-sizing: border-box;
-  padding: 0 16px;
-  border-radius: 22px;
-  background: #1b2329;
 }
 .dx .fnl {
   display: inline-flex;
@@ -452,11 +490,7 @@ body:has(.dx) {
 .dx .cform {
   display: grid;
   gap: 14px;
-  max-width: 680px;
-  margin: 0 auto;
-  box-sizing: border-box;
   padding: clamp(18px, 2.4vw, 28px);
-  border-radius: 32px;
 }
 .dx .cgrid {
   display: grid;
@@ -475,19 +509,19 @@ body:has(.dx) {
   font-size: 14px;
   color: #3b4a52;
 }
-.dx .cact > .fbtn {
-  margin-left: auto;
-}
 /* Sent card */
 .dx .sc {
   background: #ffffff;
   color: #1b2329;
   text-align: left;
 }
+/* On the Contact band the sent card is the form card's white: its radius and deep shadow */
 .dx .sc-c {
   max-width: 680px;
   box-sizing: border-box;
-  margin: 0 auto;
+  margin: 0;
+  border-radius: 32px;
+  box-shadow: 0 32px 64px -28px rgba(0, 0, 0, 0.7);
 }
 .dx .ckm {
   flex: none;
@@ -509,37 +543,33 @@ body:has(.dx) {
 .dx .stx strong {
   font-weight: 800;
 }
-.dx .again {
-  min-height: 44px;
-  border: 0;
-  background: transparent;
-  color: #1b2329;
-  font: inherit;
-  font-size: 16px;
-  font-weight: 700;
-  cursor: pointer;
-}
 
-/* ── Closing section (#contact) and its bowl ───────────────────────────── */
+/* ── Closing section (#contact): the signal ends at DxT, a dark band around the page's only form ── */
 
+/* A heavy closing band: the charcoal of the hero and header, under the mint Systems section. The
+   spine crosses the seam (its colour, --spn-c, reads on both) and ends at a large DxT node, the hero
+   core's recipe; the form is the band's white card, its focal point. Text outside the card is the
+   dark recipe: white heading, #c9d6da secondary ink, white links, the 3px accent focus ring.
+   --c-pt/--c-pb: the band's top and bottom padding; --ch-fs: the heading's size.
+   --spn-end-y: the DxT node's centre from the section's top (its top is the content's top, level
+   with the form card's top from 1024). The node's size (--spn-end) is in "Spine tokens". */
 .dx .csec {
+  --c-pt: 128px;
+  --c-pb: 136px;
+  --ch-fs: clamp(34px, 1.6vw + 25px, 52px);
+  --spn-end-y: calc(var(--c-pt) + var(--spn-end) / 2);
   position: relative;
-  overflow: hidden;
-  background: var(--sage);
-  color: #1b2329;
-  padding: 112px 0 120px;
+  /* clip only the x axis (the node's halo near the page edge): the spine still reaches up over
+     the seam, and no scroll container breaks the view timeline */
+  overflow-x: clip;
+  background: #1b2329;
+  color: #ffffff;
+  padding: var(--c-pt) 0 var(--c-pb);
 }
-.dx .cdots {
-  position: absolute;
-  left: -60px;
-  bottom: -60px;
-  width: 520px;
-  height: 380px;
-  background-image: radial-gradient(#1b2329 1.6px, transparent 2px);
-  background-size: 16px 16px;
-  opacity: 0.25;
-  -webkit-mask-image: radial-gradient(circle at 0 100%, #000 10%, transparent 70%);
-  mask-image: radial-gradient(circle at 0 100%, #000 10%, transparent 70%);
+/* beats the shared phone `.sp` band padding */
+.dx .csec.sp {
+  padding-top: var(--c-pt) !important;
+  padding-bottom: var(--c-pb) !important;
 }
 .dx .cwrap {
   position: relative;
@@ -548,69 +578,46 @@ body:has(.dx) {
   padding: 0 56px;
   box-sizing: border-box;
 }
-/* --bx/--bb: side and bottom padding from the bowl geometry (ClosingBowl sets them once it has
-   measured; the band defaults below match its no-JS fallback bowls) */
-.dx .cpanel {
-  --bb: 114px;
-  position: relative;
-  overflow: hidden;
-  border-radius: 44px;
-  background: #1b2329;
-  color: #ffffff;
-  text-align: center;
-  padding: clamp(48px, 6vw, 88px) var(--bx, clamp(20px, 4vw, 56px)) var(--bb);
+/* The form card's inner padding on this section (ContactForm .cform) */
+.dx .csec .cform {
+  padding: 32px;
 }
-.dx .cpdots {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 320px;
-  background-image: radial-gradient(var(--p) 2px, transparent 2.4px);
-  background-size: 16px 16px;
-  opacity: 0.35;
-  -webkit-mask-image: radial-gradient(ellipse at 50% 100%, #000 10%, transparent 66%);
-  mask-image: radial-gradient(ellipse at 50% 100%, #000 10%, transparent 66%);
-}
-.dx .bowl {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-}
-.dx .bowl-m,
-.dx .bowl-t {
-  display: none;
-}
-.dx .cbody {
-  position: relative;
-  z-index: 1;
-  max-width: 720px;
-  margin: 0 auto;
+/* One column below 1024: the node, the heading block, the form card, then the email line */
+.dx .cin {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 .dx .ch {
   margin: 0;
-  font-size: clamp(32px, 1vw + 26px, 40px);
+  font-size: var(--ch-fs);
   line-height: 1.1;
   font-weight: 900;
   letter-spacing: -0.02em;
   text-wrap: balance;
+  overflow-wrap: anywhere;
+  color: #ffffff;
+}
+/* "Talk to DxT" lands on the heading (#contact-h, tabIndex -1): a focus target, not a control, so
+   it shows no ring; the next Tab is the form's first field. The header's height is already cleared
+   by the page's scroll-padding-top (96/80). */
+.dx #contact-h:focus {
+  outline: none;
 }
 .dx .clead {
-  margin: 14px auto 0;
-  max-width: 560px;
+  margin: 18px 0 0;
+  max-width: 40ch;
   font-size: 18px;
-  line-height: 1.55;
+  line-height: 1.6;
   color: #c9d6da;
   text-wrap: pretty;
 }
 .dx .cmail {
-  margin: 18px 0 0;
+  margin: 28px 0 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
   gap: 0 10px;
-  font-size: 18px;
+  font-size: 16px;
   line-height: 1.5;
   color: #c9d6da;
 }
@@ -622,127 +629,345 @@ body:has(.dx) {
   font-weight: 700;
   overflow-wrap: anywhere;
 }
+
+/* The spine's last segment: from the seam (where the Systems segment ends) to the node's centre,
+   where the node's disc covers its end. One colour: it continues the Systems line. */
+.dx #contact > :is(.spn, .spn-h) {
+  top: -1px;
+  bottom: auto;
+  height: calc(var(--spn-end-y) + 1px);
+}
+.dx #contact > .spn {
+  background: var(--spn-c);
+}
+/* The DxT end node (ContactSpine): the hero core at a substantial size, on the spine. <i> is its
+   light (the ring and halo), ::after the charcoal disc, the wordmark on top. .off (spine-motion
+   only) = not reached yet: the light is out, the disc's ring is the hairline grey and the wordmark
+   dims. */
+.dx .spn-end {
+  position: absolute;
+  z-index: 2;
+  left: calc(var(--spn-x) - var(--spn-end) / 2);
+  top: calc(var(--spn-end-y) - var(--spn-end) / 2);
+  width: var(--spn-end);
+  height: var(--spn-end);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  isolation: isolate;
+}
+.dx .spn-end::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 50%;
+  background: #1b2329;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--a) 45%, transparent);
+  transition: box-shadow 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.dx .spn-end .wm {
+  position: relative;
+  z-index: 2;
+  width: 54%;
+  height: auto;
+  transition: opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.dx .spn-end > i {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 max(4px, calc(var(--spn-end) * 0.05)) color-mix(in srgb, var(--spn-c0) 40%, transparent);
+  transition:
+    opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* the halo: 2.2x the node (the hero core's) */
+.dx .spn-end > i::before {
+  content: '';
+  position: absolute;
+  inset: -60%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--a) 22%, transparent), transparent);
+}
+.dx .spn-end.off > i {
+  opacity: 0;
+  transform: scale(0.3);
+}
+.dx .spn-end.off::after {
+  box-shadow: inset 0 0 0 1.5px var(--line3);
+}
+.dx .spn-end.off .wm {
+  opacity: 0.55;
+}
+.dx .spn-q .spn-end :is(i, .wm),
+.dx .spn-q .spn-end::after {
+  transition: none;
+}
+/* A send's pulse: one ring out of the node (ContactSpine, Motion) */
+.dx .spn-pulse {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--a);
+  pointer-events: none;
+}
+/* A send's light: one short dash down the segment into the node (ContactSpine, Motion) */
+.dx .spn-light {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: calc(var(--spn-x) - 2px);
+  width: 4px;
+  height: 40px;
+  border-radius: 2px;
+  background: linear-gradient(transparent, var(--a) 55%, #ffffff);
+  box-shadow: 0 0 12px 3px color-mix(in srgb, var(--spn-c0) 55%, transparent);
+  pointer-events: none;
+}
+@supports (animation-timeline: view()) {
+  .dx #contact {
+    view-timeline: --ctc block;
+  }
+  /* the head rides the 65vh line from the section's top edge to the node */
+  .dx #contact.rl > :is(.spn, .spn-h) {
+    animation: dx-rail linear both;
+    animation-timeline: --ctc;
+    animation-range: cover 35vh cover calc(35vh + var(--spn-end-y));
+  }
+  .dx #contact.rl > .spn-h {
+    animation-name: dx-spn-e;
+  }
+  /* From first paint wherever scripts run and motion is allowed (as in #systems) */
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    .dx:not(.rm) #contact > :is(.spn, .spn-h) {
+      animation: dx-rail linear both;
+      animation-timeline: --ctc;
+      animation-range: cover 35vh cover calc(35vh + var(--spn-end-y));
+    }
+    .dx:not(.rm) #contact > .spn-h {
+      animation-name: dx-spn-e;
+      opacity: 1;
+    }
+    /* Before hydration only: the node lights as it crosses the 65vh line, so a node on screen
+       below it is already dark when ContactSpine arms it (.off), not lit then switched off */
+    .dx:not(.rm) #contact:not(.rl, .rj) .spn-end {
+      view-timeline: --spn-e block;
+    }
+    .dx:not(.rm) #contact:not(.rl, .rj) .spn-end > i {
+      animation: dx-lit linear both;
+      animation-timeline: --spn-e;
+      animation-range: cover 35vh cover calc(35vh + 1px);
+    }
+    .dx:not(.rm) #contact:not(.rl, .rj) .spn-end .wm {
+      animation: dx-dim linear both;
+      animation-timeline: --spn-e;
+      animation-range: cover 35vh cover calc(35vh + 1px);
+    }
+  }
+}
+/* Tablet and phone: one column; the node sits above the heading (on the spine from 768) */
 @media (max-width: 1023px) {
-  .dx .cpanel {
-    --bb: 127px;
+  .dx .csec {
+    --c-pt: 96px;
+    --c-pb: 104px;
+    /* the footer below is the same charcoal (its own hairline is from 1024) */
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   }
-  .dx .bowl-d {
-    display: none;
+  .dx .cintro {
+    padding-top: calc(var(--spn-end) + 20px);
   }
-  .dx .bowl-t {
-    display: block;
+  /* "Talk to DxT" lands with the DxT node in view above the heading (beyond scroll-padding-top) */
+  .dx .ch {
+    scroll-margin-top: calc(var(--spn-end) + 20px);
+  }
+  .dx .fslot-c {
+    margin-top: 36px;
+  }
+  .dx .csec .cform {
+    padding: 28px;
   }
 }
 @media (max-width: 767px) {
-  .dx .cpanel {
-    --bb: 92px;
+  .dx .csec {
+    --c-pt: 72px;
+    --c-pb: 80px;
   }
-  .dx .bowl-t {
-    display: none;
+  .dx .fslot-c {
+    margin-top: 28px;
   }
-  .dx .bowl-m {
-    display: block;
+  .dx .csec .cform {
+    padding: 20px;
+  }
+}
+/* 1024+: two columns; heading, lead and the email line left, the form card right. The DxT node
+   stands on the spine at the band's content top (level with the card's top); the heading's first
+   line is centred on it and the left column clears it (a lockup: the node, then the heading block).
+   --spn-xl: the spine's x inside the centred content wrapper. The email line follows the form in
+   the DOM (one Tab from the heading to Name) and is placed under the lead. */
+@media (min-width: 1024px) {
+  .dx .cin {
+    --spn-xl: calc(var(--spn-x) - max(0px, (var(--W) - 1328px) / 2));
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    grid-template-areas:
+      'intro form'
+      'mail form';
+    grid-template-rows: auto 1fr;
+    column-gap: 48px;
+    align-items: start;
+  }
+  .dx .cintro {
+    grid-area: intro;
+    padding-top: max(0px, calc(var(--spn-end) / 2 - 0.55 * var(--ch-fs)));
+  }
+  /* "Talk to DxT" lands with the node's and the card's top edge clear of the sticky header (they
+     sit above the heading's top by the intro's padding) */
+  .dx .ch {
+    scroll-margin-top: max(0px, calc(var(--spn-end) / 2 - 0.55 * var(--ch-fs)));
+  }
+  .dx :is(.cintro, .cmail) {
+    padding-left: max(0px, calc(var(--spn-xl) + var(--spn-end) / 2 + 28px - var(--spn-pl)));
+  }
+  .dx .cin > .fslot-c {
+    grid-area: form;
+    margin-top: 0;
+  }
+  .dx .cmail {
+    grid-area: mail;
+  }
+  .dx :is(.falert-c, .fnote, .sc-c) {
+    max-width: 640px;
+  }
+  .dx .fslot-settle::before {
+    max-width: 640px;
+  }
+}
+@media (min-width: 1280px) {
+  .dx .cin {
+    column-gap: 64px;
+  }
+  .dx .csec .cform {
+    padding: 40px;
   }
 }
 
-/* ── Systems rail (scroll motion) ──────────────────────────────────────── */
+/* ── Spine tokens (shared by #systems and #contact, SHOWCASE-PLAN §1.1) ─── */
 
-/* Rail geometry: CSS twins of the hero arc (arcLayout in arc-geometry.ts: stroke sw, radius R, legs
-   at x = W/2 - R) and of the comp's rail maths (renderVals `rail`). #systems is an inline-size
-   container, so 100cqw is the page width the hero arc uses too (scrollbar excluded) and the legs,
-   the stubs and the rails agree at every width, before and without JS.
-   The rail sits on the leg's centre line where that clears the content (cL, the content's left
-   edge) by 16px, else it is pulled in towards the edge (still inside the leg's stub); phones have no
-   legs, so the rails sit 10px in. A node's centre is level with the row icon's (64px). */
-.dx .sys {
+/* The spine is a margin device: one line down the left of the page, the hub's signal. Both spine
+   sections are inline-size containers, so 100cqw is the page width (scrollbar excluded) and the
+   spine sits right at every width, before and without JS.
+   --spn-x   the spine's centre from the page's left edge (from 1024: the header/H1 left edge)
+   --spn-g   the gap from the spine to the content
+   --spn-pl  the content wrapper's left padding (.swrap/.cwrap are centred, max 1328px)
+   --spn-pr  its right padding
+   --spn-w   line width; --spn-nd line node; --spn-end the DxT end node (Contact, set below)
+   --spn-t   where the line starts below the hero seam (its head whole at progress 0)
+   Colours: --spn-c0 is the hub beams' signal (the primary); --spn-c, the line's body, is the accent
+   into the charcoal, legible (>= 3:1) on both the mint Systems paper and the charcoal Contact band
+   in every colour scheme (palette-contrast.test.ts), so the line reads the same across the seam.
+   Below 768 there is no spine line (phones: the 20px page padding, full-width cards); the nodes
+   stay, as markers beside each line's heading and the DxT node above the Contact heading. */
+.dx :is(.sys, .csec) {
   container-type: inline-size;
   --W: max(320px, 100cqw);
-  --sw: round(clamp(16px, var(--W) * 0.021, 30px), 1px);
-  --R: min(680px, var(--W) * 0.46);
-  --lx: calc(var(--W) / 2 - var(--R));
-  --cl: calc(max(0px, (var(--W) - 1328px) / 2) + 56px);
-  --rx: max(8px, min(var(--lx), var(--cl) - 16px));
-  --rw: 3px;
-  --nd: 15px;
+  --spn-x: calc(max(0px, (var(--W) - 1328px) / 2) + 56px);
+  --spn-g: 48px;
+  --spn-pl: calc(56px + var(--spn-g));
+  --spn-pr: 56px;
+  --spn-w: 3px;
+  --spn-nd: 15px;
+  --spn-t: clamp(48px, 6vw, 96px);
+  --spn-c0: var(--p);
+  --spn-c: color-mix(in srgb, var(--a) 54%, #1b2329);
 }
-.dx .rs-l {
-  --rc0: var(--p);
-  --rc: color-mix(in srgb, var(--p) 72%, #1b2329);
+/* The content clears the spine: this beats the shared `.sec` band padding (never `.hdr .sec`) */
+.dx .sec:is(.swrap, .cwrap) {
+  padding-left: var(--spn-pl) !important;
+  padding-right: var(--spn-pr) !important;
 }
-.dx .rs-r {
-  --rc0: var(--a);
-  --rc: color-mix(in srgb, var(--a) 52%, #1b2329);
+@media (max-width: 1279px) {
+  .dx :is(.sys, .csec) {
+    --spn-x: 56px;
+    --spn-g: 40px;
+    --spn-pl: calc(var(--spn-x) + var(--spn-g));
+  }
 }
-.dx .rail {
-  width: var(--rw);
+@media (max-width: 1023px) {
+  .dx :is(.sys, .csec) {
+    --spn-x: 48px;
+    --spn-g: 40px;
+    --spn-pr: 24px;
+    --spn-nd: 14px;
+  }
 }
-.dx .rail.rs-l {
-  left: calc(var(--rx) - var(--rw) / 2);
+/* short landscape screens below 1280 (and, until the phone block below, phones) */
+@media (max-width: 767px), (max-height: 499px) and (max-width: 1279px) {
+  .dx :is(.sys, .csec) {
+    --spn-x: 22px;
+    --spn-g: 24px;
+    --spn-pl: calc(var(--spn-x) + var(--spn-g));
+    --spn-pr: 20px;
+    --spn-w: 2px;
+    --spn-nd: 12px;
+  }
 }
-.dx .rail.rs-r {
-  right: calc(var(--rx) - var(--rw) / 2);
+/* The DxT end node: the hero core's size where the gutter allows it (112px; 80px where the spine
+   is 56px from the page edge, 1024-1327; 64px on the tablet gutter, 768-1023, its right edge 8px
+   clear of the content) */
+.dx #contact {
+  --spn-end: min(112px, calc(2 * var(--spn-x) - 32px));
 }
-.dx .rh,
-.dx .rn {
-  z-index: 1;
+@media (max-height: 499px) and (max-width: 1279px) {
+  .dx #contact {
+    --spn-end: 36px;
+  }
 }
-.dx .rh.rs-l {
-  left: var(--rx);
+/* Phones (below 768 only; short landscape keeps its spine): no spine line, the normal 20px page
+   padding on both sides (full-width cards). The rules that hide the line and move the nodes are at
+   the end of "Spine". */
+@media (max-width: 767px) {
+  .dx :is(.sys, .csec) {
+    --spn-pl: 20px;
+    --spn-pr: 20px;
+  }
+  .dx #contact {
+    --spn-end: 56px;
+  }
 }
-.dx .rh.rs-r {
-  right: var(--rx);
-}
-/* The leg's rounded end, just below the hero (hidden by ScrollMotion when the hero is shorter than
-   the arch, so its legs never reach here) */
-.dx .rstub {
-  position: absolute;
-  top: 0;
-  width: var(--sw);
-  height: calc(var(--sw) / 2);
-  border-radius: 0 0 calc(var(--sw) / 2) calc(var(--sw) / 2);
-}
-.dx .rstub.rs-l {
-  left: calc(var(--lx) - var(--sw) / 2);
-  background: var(--p);
-}
-.dx .rstub.rs-r {
-  right: calc(var(--lx) - var(--sw) / 2);
-  background: var(--a);
-}
-.dx .nostub .rstub {
-  display: none;
-}
-.dx .rn {
-  top: calc(64px - var(--nd) / 2);
-  width: var(--nd);
-  height: var(--nd);
-}
-.dx .rn.rs-l {
-  left: calc(var(--rx) - var(--cl) - var(--nd) / 2);
-}
-.dx .rn.rs-r {
-  right: calc(var(--rx) - var(--cl) - var(--nd) / 2);
+@media (max-width: 389px) {
+  .dx #contact {
+    --spn-end: 48px;
+  }
 }
 
-.dx .rail,
-.dx .rh {
+/* ── Spine (scroll motion; spine-motion.ts) ────────────────────────────── */
+
+/* .spn the line, .spn-h its head light (direct children of a spine section), .spn-n a line's node.
+   In #systems the line runs from --spn-t to the section's bottom edge, where #contact's segment
+   takes over. Nodes are lit by default; .off (set by spine-motion only, below the 65vh line at
+   mount) holds one dark until the head reaches it, then it lights once and stays lit. */
+.dx .spn,
+.dx .spn-h {
   position: absolute;
-  top: 0;
-  bottom: 96px;
+  top: var(--spn-t);
+  bottom: 0;
 }
-.dx .row:last-child {
-  padding-bottom: 0 !important;
-}
-.dx .rail {
-  border-radius: 0 0 3px 3px;
-  background: linear-gradient(var(--rc0), var(--rc) 200px);
+.dx .spn {
+  left: calc(var(--spn-x) - var(--spn-w) / 2);
+  width: var(--spn-w);
+  border-radius: 3px;
+  background: linear-gradient(var(--spn-c0), var(--spn-c) 200px);
+  box-shadow: 0 0 12px 1px color-mix(in srgb, var(--spn-c0) 40%, transparent);
   transform-origin: top;
 }
-.dx .rh {
+.dx .spn-h {
+  left: var(--spn-x);
+  z-index: 1;
   width: 0;
   opacity: 0;
 }
-.dx .rh::after {
+.dx .spn-h::after {
   content: '';
   position: absolute;
   left: -6px;
@@ -752,89 +977,187 @@ body:has(.dx) {
   border-radius: 50%;
   background: #ffffff;
   box-shadow:
-    0 0 0 3px var(--rc),
-    0 0 16px 5px var(--rc0);
+    0 0 0 3px var(--spn-c),
+    0 0 16px 5px var(--spn-c0);
 }
-.dx .rl .rh,
-.dx .rj .rh {
+.dx :is(.rl, .rj) > .spn-h {
   opacity: 1;
 }
-.dx .rv0 > div {
-  opacity: 0;
-}
-.dx .rn {
+/* A line's node: on the spine, centred on its title's first line (.rtt 2px padding + half of the
+   1.15 line box). Its parent .rhead starts at the content edge. */
+.dx .spn-n {
   position: absolute;
+  z-index: 1;
+  left: calc(0px - var(--spn-g) - var(--spn-nd) / 2);
+  top: calc(2px + 0.575 * var(--rt-fs) - var(--spn-nd) / 2);
+  width: var(--spn-nd);
+  height: var(--spn-nd);
   box-sizing: border-box;
   border-radius: 50%;
   border: 2px solid var(--line3);
   background: var(--mint);
 }
-.dx .rn i {
+.dx .spn-n i {
   position: absolute;
   inset: -2px;
   border-radius: 50%;
-  background: var(--rc);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--rc0) 40%, transparent);
+  background: var(--spn-c);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--spn-c0) 40%, transparent);
   transition:
-    opacity 0.3s,
+    opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1),
     transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
-.dx .rj .rn.off i {
+.dx .spn-n.off i {
   opacity: 0;
   transform: scale(0.3);
+}
+.dx .spn-q .spn-n i {
+  transition: none;
 }
 .dx #systems {
   overflow: hidden;
   overflow: clip;
 }
+/* The seam stub: a short, static piece of the line from the hero's edge down to where the line
+   (and its head, at progress 0) starts, fading in from the seam. So the first view's glimpse of
+   the mint paper shows the signal coming down out of the hero, not a lone ring. Drawn in every
+   mode; it does not grow with the scroll. */
+.dx #systems::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: calc(var(--spn-x) - var(--spn-w) / 2);
+  width: var(--spn-w);
+  height: var(--spn-t);
+  background: linear-gradient(transparent, var(--spn-c0));
+  pointer-events: none;
+}
 @supports (animation-timeline: view()) {
+  /* View timelines measure against the scrollport less its scroll-padding-top (the sticky header's
+     96/80px): ranges are offsets from its bottom edge only (cover start, exit start), so the head
+     rides the 65vh line whatever the padding */
   .dx #systems {
     view-timeline: --sys block;
   }
-  .dx .rl .rail,
-  .dx .rl .rh {
+  .dx #systems.rl > :is(.spn, .spn-h) {
     animation: dx-rail linear both;
     animation-timeline: --sys;
-    animation-range: cover 35vh cover calc(100% - 65vh);
+    animation-range: cover calc(35vh + var(--spn-t)) exit 35vh;
   }
-  .dx .rl .rh {
-    animation-name: dx-rh;
-  }
-  .dx .rl .rn {
-    view-timeline: --rn block;
-  }
-  .dx .rl .rn i {
-    animation: dx-lit linear both;
-    animation-timeline: --rn;
-    animation-range: cover 35vh cover calc(35vh + 32px);
+  .dx #systems.rl > .spn-h {
+    animation-name: dx-spn-h;
   }
   /* The same from first paint wherever scripts run and motion is allowed, so the server-complete
-     rail does not collapse to its scroll-linked start when ScrollMotion adds .rl at hydration. With
+     line does not collapse to its scroll-linked start when ScrollMotion adds .rl at hydration. With
      no JS or reduced motion it stays complete; .rl above covers browsers without the scripting
      media feature. */
   @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
-    .dx:not(.rm) #systems .rail,
-    .dx:not(.rm) #systems .rh {
+    .dx:not(.rm) #systems > :is(.spn, .spn-h) {
       animation: dx-rail linear both;
       animation-timeline: --sys;
-      animation-range: cover 35vh cover calc(100% - 65vh);
+      animation-range: cover calc(35vh + var(--spn-t)) exit 35vh;
     }
-    .dx:not(.rm) #systems .rh {
-      animation-name: dx-rh;
+    .dx:not(.rm) #systems > .spn-h {
+      animation-name: dx-spn-h;
       opacity: 1;
     }
-    .dx:not(.rm) #systems .rn {
-      view-timeline: --rn block;
+    /* Before hydration only (no mode yet): a node lights as it crosses the 65vh line, so a node on
+       screen below it is already dark when ScrollMotion arms it (.off), not lit then switched off */
+    .dx:not(.rm) #systems:not(.rl, .rj) .spn-n {
+      view-timeline: --spn-n block;
     }
-    .dx:not(.rm) #systems .rn i {
+    .dx:not(.rm) #systems:not(.rl, .rj) .spn-n i {
       animation: dx-lit linear both;
-      animation-timeline: --rn;
-      animation-range: cover 35vh cover calc(35vh + 32px);
+      animation-timeline: --spn-n;
+      animation-range: cover 35vh cover calc(35vh + 1px);
     }
   }
 }
 
-/* ── Systems section (#systems): rows by business line, cards, pipeline chips ── */
+/* Branches (768+, where the spine is drawn): each line's divider is a branch off the spine. The
+   line's node sits on the junction (the divider's centre: the row's 1px top border, then its
+   --row-pt padding, above .rhead), and the branch, .rhead::before over the transparent border,
+   runs from the spine to the row's right edge, strong at the spine and fading to the plain divider
+   ink. A node held dark (.off, spine-motion) keeps its branch undrawn; when the node lights, the
+   branch draws out to the right once. Without :has() support, without JS or with reduced motion
+   the branch is simply drawn. Phones keep the plain divider and the inline node (below). */
+@media (min-width: 768px) {
+  .dx .row {
+    border-top-color: transparent;
+  }
+  .dx .rhead::before {
+    content: '';
+    position: absolute;
+    top: calc(0px - var(--row-pt) - 1px);
+    left: calc(0px - var(--spn-g));
+    right: 0;
+    height: 2px;
+    margin-top: -0.5px;
+    border-radius: 2px;
+    background: linear-gradient(
+      90deg,
+      var(--spn-c) 0,
+      var(--spn-c) 64px,
+      color-mix(in srgb, var(--spn-c) 35%, var(--line)) 280px,
+      var(--line) 60%
+    );
+    transform-origin: left center;
+    transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.12s;
+    pointer-events: none;
+  }
+  .dx .rhead:has(> .spn-n.off)::before {
+    transform: scaleX(0);
+  }
+  .dx .spn-q .rhead::before {
+    transition: none;
+  }
+  .dx .rhead > .spn-n {
+    top: calc(0px - var(--row-pt) - 0.5px - var(--spn-nd) / 2);
+  }
+  /* the lit junction: a solid node, a mint gap, a faint ring and the signal's glow */
+  .dx .rhead > .spn-n i {
+    box-shadow:
+      0 0 0 4px var(--mint),
+      0 0 0 6px color-mix(in srgb, var(--spn-c) 35%, transparent),
+      0 0 18px 6px color-mix(in srgb, var(--spn-c0) 45%, transparent);
+  }
+}
+@media (min-width: 768px) and (prefers-reduced-motion: reduce) {
+  .dx .rhead::before {
+    transition: none;
+  }
+}
+.dx.rm .rhead::before {
+  transition: none;
+}
+
+/* Phones (below 768): no spine line or head (and no send light, no seam stub); each line's node
+   becomes a small marker inline before its heading (the icon and title move over by it), and the
+   DxT node stands at the content's left edge above the Contact heading. The nodes stay in the
+   layout, so spine-motion still lights them once and the online pulse still arms. */
+@media (max-width: 767px) {
+  .dx :is(.sys, .csec) > :is(.spn, .spn-h),
+  .dx .spn-light,
+  .dx #systems::before {
+    display: none;
+  }
+  .dx .rhead > .spn-n {
+    left: 0;
+    top: calc(24px - var(--spn-nd) / 2);
+  }
+  /* a line with no icon (the catch-all row): centred on the title's first line instead */
+  .dx .rhead:not(:has(.ricon)) > .spn-n {
+    top: calc(2px + 0.575 * var(--rt-fs) - var(--spn-nd) / 2);
+  }
+  .dx .rhead > .rhd {
+    padding-left: calc(var(--spn-nd) + 12px);
+  }
+  .dx #contact > .spn-end {
+    left: var(--spn-pl);
+  }
+}
+
+/* ── Systems section (#systems): business lines as a portfolio ─────────── */
 
 .dx .sys {
   position: relative;
@@ -842,22 +1165,10 @@ body:has(.dx) {
   color: #1b2329;
   padding: 112px 0 96px;
 }
-.dx .sysdots {
-  position: absolute;
-  right: -60px;
-  top: -60px;
-  width: 520px;
-  height: 380px;
-  background-image: radial-gradient(var(--p) 2px, transparent 2.4px);
-  background-size: 16px 16px;
-  -webkit-mask-image: radial-gradient(circle at 100% 0, #000 10%, transparent 70%);
-  mask-image: radial-gradient(circle at 100% 0, #000 10%, transparent 70%);
-}
 .dx .swrap {
   position: relative;
   max-width: 1328px;
   margin: 0 auto;
-  padding: 0 56px;
   box-sizing: border-box;
 }
 .dx .sysh {
@@ -876,16 +1187,28 @@ body:has(.dx) {
   color: #3b4a52;
   text-wrap: pretty;
 }
+/* Block text with the lock inline, so the icon stays on the first line at any width; the link
+   never breaks and has a 44px target that does not grow the line (negative margins) */
 .dx .sysnote {
   margin: 18px 0 0;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
   font-size: 16px;
+  line-height: 24px;
   color: #3b4a52;
+  text-wrap: pretty;
 }
-.dx .sysnote a,
+.dx .sysnote svg {
+  display: inline-block;
+  margin-right: 8px;
+  vertical-align: -2px;
+}
+.dx .sysnote a {
+  display: inline-block;
+  margin: -10px 0 -10px 4px;
+  padding: 10px 0;
+  white-space: nowrap;
+  font-weight: 700;
+  color: #1b2329;
+}
 .dx .sysempty a,
 .dx .rempty a {
   display: inline-flex;
@@ -912,23 +1235,39 @@ body:has(.dx) {
 .dx .rows {
   margin-top: 40px;
 }
+/* A row: heading band, then the stage (featured card on the line's photo), then the compact
+   cards, then the pipeline chips. One column below 1024; a 12-column grid inside each part above. */
 .dx .row {
+  --row-pt: 40px;
   position: relative;
   display: grid;
-  grid-template-columns: 320px minmax(0, 1fr);
-  column-gap: 48px;
-  row-gap: 20px;
-  padding: 40px 0;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 28px;
+  padding: var(--row-pt) 0;
   border-top: 1px solid var(--line);
 }
-.dx .rcol,
+.dx .row:last-child {
+  padding-bottom: 0;
+}
+/* A row armed for its reveal (ScrollMotion): its parts wait hidden */
+.dx .rv0 > * {
+  opacity: 0;
+}
+.dx .rhead {
+  --rt-fs: clamp(26px, 1vw + 18px, 32px);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 16px;
+  min-width: 0;
+}
 .dx .rtt {
   min-width: 0;
 }
 .dx .rhd {
   display: flex;
   align-items: flex-start;
-  gap: 14px;
+  gap: 16px;
 }
 .dx .ricon {
   flex: none;
@@ -945,25 +1284,28 @@ body:has(.dx) {
 }
 .dx .rt {
   margin: 0;
-  font-size: 24px;
-  line-height: 1.2;
+  font-size: var(--rt-fs);
+  line-height: 1.15;
   font-weight: 800;
   letter-spacing: -0.01em;
   text-wrap: balance;
 }
 .dx .rmeta {
-  margin: 4px 0 0;
-  font-size: 14px;
+  margin: 6px 0 0;
+  font-size: 15px;
   line-height: 1.4;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: #3b4a52;
 }
+.dx .rabout {
+  min-width: 0;
+}
 .dx .rdesc {
-  margin: 14px 0 0;
-  max-width: 560px;
-  font-size: 16px;
-  line-height: 1.55;
+  margin: 0;
+  max-width: 60ch;
+  font-size: 17px;
+  line-height: 1.6;
   color: #3b4a52;
   text-wrap: pretty;
 }
@@ -976,33 +1318,82 @@ body:has(.dx) {
   font-weight: 700;
   color: #1b2329;
 }
-.dx .rbody {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 28px;
-}
+/* A categorised business line with no systems yet: a card-shaped slot, one card wide */
 .dx .rempty {
   margin: 0;
-  align-self: start;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0 14px;
+  box-sizing: border-box;
+  min-height: 96px;
+  padding: 16px 24px;
+  border-radius: 24px;
+  border: 1px solid var(--line2);
+  background: rgba(255, 255, 255, 0.42);
   font-size: 16px;
   line-height: 1.5;
   font-weight: 600;
   color: #3b4a52;
 }
+/* A business line's photo (LinePhoto). Its box is reserved before the lazy image lands (a height or
+   an aspect-ratio), so nothing shifts. `clip`, not `hidden`: a scroll container would capture the
+   image's view() timeline (the parallax below). The hairline and the bottom gradient sit over it. */
+.dx .lph {
+  position: relative;
+  overflow: hidden;
+  overflow: clip;
+  aspect-ratio: 2 / 1;
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--p) 22%, #1b2329);
+}
+.dx .lph-img {
+  object-fit: cover;
+}
+.dx .lph::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(27, 35, 41, 0.08);
+  background: linear-gradient(180deg, transparent 55%, rgba(27, 35, 41, 0.28));
+}
+/* The stage: the line's photo with its featured card overlapping it (below 1024 the card overlaps
+   the photo's bottom edge; from 1024 its left columns). No photo: the card alone on the paper. */
+.dx .rstage {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.dx .sfw {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  min-width: 0;
+  margin: -40px 12px 0;
+}
+.dx .rstage-np .sfw {
+  margin: 0;
+}
+.dx .lph-stage {
+  aspect-ratio: 16 / 9;
+}
+/* The stage photo is the setting, not the subject: a charcoal tint, deepest where the featured card
+   sits (the bottom below 1024, the left from 1024), calms its highlights so the white card leads */
+.dx .lph-stage::after {
+  background:
+    linear-gradient(180deg, rgba(27, 35, 41, 0.12) 0%, rgba(27, 35, 41, 0.22) 50%, rgba(27, 35, 41, 0.5) 100%);
+}
+
 /* Cards: live (a.scd, 2px --fldb edge and shadow on the lifting .sf surface) and inert (.ps) */
 .dx .plist {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   align-content: start;
-  gap: 12px;
+  gap: 16px;
 }
 .dx .sli {
   display: grid;
@@ -1010,47 +1401,51 @@ body:has(.dx) {
 .dx a.scd {
   display: grid;
   height: 100%;
-  border-radius: 28px;
+  border-radius: 24px;
   color: #1b2329;
   text-decoration: none;
 }
 .dx .scf,
 .dx .ps {
+  --lf: 44px;
   display: flex;
   align-items: flex-start;
   gap: 14px;
   box-sizing: border-box;
-  padding: 9px 20px 16px 9px;
-  border-radius: 28px;
+  padding: 12px 20px 16px 12px;
+  border-radius: 24px;
 }
 .dx .scf {
   background: #ffffff;
   border: 2px solid var(--fldb);
 }
+/* Offline (and an inert featured card): a quiet hairline card, no shadow, no lift, no pulse, the
+   text at full contrast. Its 1px edge plus 1px more padding keeps the logo and text on the live
+   cards' lines (2px edge). */
 .dx .ps {
   height: 100%;
+  padding: 13px 21px 17px 13px;
   background: rgba(255, 255, 255, 0.42);
-  border: 1.5px solid transparent;
-}
-.dx .scd .lg,
-.dx .ps .lg,
-.dx .scd .lg-tile,
-.dx .ps .lg-tile {
-  width: 46px;
-  height: 46px;
+  border: 1px solid var(--line2);
+  box-shadow: none;
 }
 .dx .scd .pn,
 .dx .ps .pn {
-  padding-top: 3px;
+  padding-top: 2px;
 }
 .dx .scd .pa {
   margin-top: 6px;
+}
+.dx .scf .pnm,
+.dx .ps .pnm {
+  font-size: 19px;
 }
 .dx .pst-off {
   color: #8a1c1c;
 }
 /* status marks, each a different shape as well as a different word */
 .dx .pdot.d-off {
+  box-shadow: none;
   width: 8px;
   height: 8px;
   margin: 5.5px 1px 0;
@@ -1059,8 +1454,26 @@ body:has(.dx) {
   background: #8a1c1c;
 }
 .dx .pdot.d-unk {
+  box-shadow: none;
   background: none;
   border: 2px solid #3b4a52;
+}
+/* The online pulse's ring (one, on a card ScrollMotion marks .pz; Reduced block: never): drawn at
+   its full size, 27px across around the 9px dot with a 2px stroke in the spine's line colour (so the
+   signal that lit the line visibly reaches the card), and scaled up from the dot. Its outer edge
+   stops 2px short of the label (.pst's gap is 11px: keep the two in step) */
+.dx .pdot {
+  position: relative;
+}
+.dx .pdot::after {
+  content: '';
+  position: absolute;
+  inset: -9px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid var(--spn-c);
+  opacity: 0;
+  pointer-events: none;
 }
 .dx .sdesc {
   margin-top: 6px;
@@ -1077,12 +1490,125 @@ body:has(.dx) {
   font-size: 14px;
   line-height: 1.4;
   font-weight: 700;
-  text-decoration: underline;
+  text-decoration: none;
   text-underline-offset: 4px;
   text-decoration-thickness: 1px;
 }
+/* the CTA reads as a link only while its card is pointed at or focused */
+.dx a.scd:focus-visible .scta {
+  text-decoration-line: underline;
+}
 .dx .scta svg {
   flex: none;
+}
+/* The featured card (.sfeat): the line's first online system, the showcase. A larger plate, name
+   and description, and a visible action pill (a span: the whole card is the one link). */
+.dx a.scd.sfeat {
+  border-radius: 32px;
+}
+.dx .sfeat:is(.scf, .ps),
+.dx .sfeat > .scf {
+  --lf: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  height: 100%;
+  padding: 20px 20px 22px;
+  border-radius: 32px;
+}
+.dx .sfeat > .scf {
+  box-shadow: 0 24px 48px -28px rgba(27, 35, 41, 0.45);
+}
+.dx .sfeat.ps {
+  padding: 21px 21px 23px;
+}
+.dx .sfh {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+.dx .sfeat .pn {
+  padding-top: 0;
+}
+.dx .sfeat .pnm {
+  font-size: clamp(24px, 0.8vw + 18px, 30px);
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.dx .sfeat .pst {
+  margin-top: 6px;
+  font-size: 15px;
+}
+.dx .sfeat .pdot {
+  margin-top: 5.5px;
+}
+.dx .sfeat .sdesc {
+  margin-top: 16px;
+  max-width: 44ch;
+  font-size: 16px;
+  line-height: 1.55;
+}
+.dx .fcta {
+  align-self: flex-start;
+  margin-top: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: var(--btn);
+  color: #ffffff;
+  font-size: 16px;
+  line-height: 1.2;
+  font-weight: 700;
+}
+.dx .fcta svg {
+  flex: none;
+}
+.dx .fcta .pa {
+  margin: 0;
+}
+/* A wide featured card (540px and up: tablets, and 1280+) would leave its right half empty under a
+   short name and a 44ch description: there the description and the action share the second row,
+   the action on the right, level with the description's last line (with no description, the action
+   sits on the name's row). Narrower cards stack (1024-1279, phones). */
+.dx .sfw {
+  container: sfw / inline-size;
+}
+@container sfw (min-width: 540px) {
+  .dx .sfeat > .scf,
+  .dx .sfeat.ps {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    column-gap: 32px;
+  }
+  .dx .sfeat .sfh {
+    grid-column: 1 / -1;
+  }
+  .dx .sfeat .sdesc {
+    grid-column: 1;
+    max-width: 52ch;
+  }
+  .dx .sfeat .fcta {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: end;
+    margin-top: 16px;
+  }
+  .dx .sfeat > .scf:not(:has(.sdesc)) .fcta {
+    grid-row: 1;
+    align-self: center;
+    margin-top: 0;
+  }
+  .dx .sfeat > .scf:not(:has(.sdesc)) .sfh {
+    grid-column: 1;
+  }
 }
 /* Pipeline chips: coming-soon systems under pillars.pipelineLabel; one description panel per line */
 .dx .pipe {
@@ -1151,203 +1677,334 @@ body:has(.dx) {
 .dx .chev {
   flex: none;
 }
-.dx .ctip {
-  position: absolute;
-  z-index: 6;
-  box-sizing: border-box;
-  width: max-content;
-  padding: 10px 14px 12px;
-  border-radius: 16px;
-  background: #1b2329;
-  color: #ffffff;
-  font-size: 14px;
-  line-height: 1.45;
-  font-weight: 600;
-  text-align: left;
-  box-shadow: 0 14px 30px -14px rgba(27, 35, 41, 0.6);
+
+/* Systems bands. 768-1023: the stage photo 2:1, the card overlapping its bottom by 72px */
+@media (min-width: 768px) {
+  .dx .lph-stage,
+  .dx .lph-banner {
+    aspect-ratio: 2 / 1;
+  }
+  .dx .sfw {
+    margin: -72px 24px 0;
+  }
+  .dx .rstage-np .sfw {
+    margin: 0;
+  }
+  .dx .sfeat:is(.scf, .ps),
+  .dx .sfeat > .scf {
+    --lf: 72px;
+    padding: 28px 32px;
+  }
+  .dx .sfeat.ps {
+    padding: 29px 33px;
+  }
+  .dx .sfeat .sdesc {
+    font-size: 18px;
+  }
+  .dx .fcta {
+    margin-top: 24px;
+  }
+}
+/* below 768: the featured status line takes the card's full width under the logo and name, so a
+   long check time does not wrap beside the plate */
+@media (max-width: 767px) {
+  .dx .sfeat .sfh {
+    display: grid;
+    grid-template-columns: var(--lf) minmax(0, 1fr);
+    column-gap: 16px;
+    row-gap: 12px;
+  }
+  .dx .sfeat .sfh > .pn {
+    display: contents;
+  }
+  .dx .sfeat .sfh .pst {
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
+}
+@media (max-width: 389px) {
+  .dx .sfw {
+    margin: -32px 8px 0;
+  }
+  .dx .rstage-np .sfw {
+    margin: 0;
+  }
+}
+/* 1024+: 12 columns. The heading band: title block left, about right (a banner photo, when the
+   line has no featured card, takes the right columns with the about under the title). The stage:
+   the photo on the right columns, the featured card on the left ones, overlapping it by two. */
+@media (min-width: 1024px) {
+  .dx .row {
+    --row-pt: 56px;
+    row-gap: 32px;
+    padding: var(--row-pt) 0;
+  }
+  .dx :is(.rhead, .rstage) {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    column-gap: 20px;
+  }
+  .dx .rhd {
+    grid-column: 1 / 7;
+    grid-row: 1;
+  }
+  .dx .rabout {
+    grid-column: 7 / 13;
+    grid-row: 1;
+    padding-top: 4px;
+  }
+  .dx .row-ban .rhead {
+    grid-template-rows: auto 1fr;
+  }
+  .dx .row-ban .rabout {
+    grid-column: 1 / 7;
+    grid-row: 2;
+    padding-top: 0;
+  }
+  .dx .lph-banner {
+    grid-column: 7 / 13;
+    grid-row: 1 / span 2;
+    align-self: start;
+    aspect-ratio: auto;
+    height: 280px;
+  }
+  .dx .rstage {
+    min-height: 360px;
+  }
+  .dx .lph-stage {
+    grid-column: 6 / 13;
+    grid-row: 1;
+    aspect-ratio: auto;
+    height: 360px;
+    border-radius: 28px;
+  }
+  .dx .lph-stage::after {
+    background:
+      linear-gradient(90deg, rgba(27, 35, 41, 0.55) 0%, rgba(27, 35, 41, 0.3) 40%, rgba(27, 35, 41, 0.14) 100%),
+      linear-gradient(180deg, transparent 55%, rgba(27, 35, 41, 0.24));
+  }
+  .dx .sfw {
+    grid-column: 1 / 8;
+    grid-row: 1;
+    align-self: center;
+    margin: 0;
+  }
+  .dx .rstage-np {
+    min-height: 0;
+  }
+  .dx .rstage-np .sfw {
+    grid-column: 1 / 9;
+  }
+  .dx .sfeat:is(.scf, .ps),
+  .dx .sfeat > .scf {
+    --lf: 80px;
+  }
+}
+@media (min-width: 1280px) {
+  .dx :is(.rhead, .rstage) {
+    column-gap: 24px;
+  }
+  .dx .rhd {
+    grid-column: 1 / 6;
+  }
+  .dx .rabout {
+    grid-column: 6 / 13;
+  }
+  .dx .row-ban .rabout {
+    grid-column: 1 / 6;
+  }
+  .dx .lph-banner {
+    grid-column: 6 / 13;
+    height: 320px;
+  }
+  /* the photo takes 7 of 12 columns (the card overlaps one), 360px high: the card leads the row */
+  .dx .rstage {
+    min-height: 360px;
+  }
+  .dx .lph-stage {
+    grid-column: 6 / 13;
+    height: 360px;
+  }
+  .dx .sfw {
+    grid-column: 1 / 7;
+  }
+}
+/* The photos drift ±4% with the scroll (CSS scroll-driven only; transform; the image is overscanned
+   12% so no edge shows). Static with no JS, reduced motion, .rm, or no animation-timeline. */
+@supports (animation-timeline: view()) {
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    .dx:not(.rm) .lph-img {
+      inset: -6% 0 !important;
+      height: 112% !important;
+      animation: dx-par linear both;
+      animation-timeline: view();
+      animation-range: cover 0% cover 100%;
+    }
+  }
 }
 
-/* Node -> system flight light */
-.dx .fy {
-  position: absolute;
-  left: -7px;
-  top: -7px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: #ffffff;
-  box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--s) 55%, #1b2329),
-    0 0 20px 7px color-mix(in srgb, var(--a) 85%, transparent);
-  opacity: 0;
-}
+/* ── Hero (#top): text, the system hub (the focal element) and two actions ── */
 
-/* ── Hero (#top): the AI arc as a gateway ──────────────────────────────── */
-
-/* inline-size container: the hero's padding and min height follow the arc geometry (cqw = hero width) */
+/* One centred column below 1024 (hub, text, actions); two columns from 1024 (Bands): the text and
+   actions vertically centred beside the hub ring. No systems (.h0): one centred column, no hub.
+   Signed in or out, the same layout. The hub's scrim disc reaches past the phone fan's bleed, so
+   the hero clips horizontally (never vertically: the hub's tooltips are portalled anyway). */
 .dx .htop {
   position: relative;
+  overflow-x: clip;
+}
+/* The hero photo (HeroPhoto) fills the hero behind its content. Its own stacking context keeps the
+   colour blend on the photo, and the clip lives here, not on .htop, so the sticky hub still works.
+   Below 1024: the tall crop, seam at the top behind the fan, under a vertical scrim that ends in the
+   charcoal. From 1024: the wide crop, seam behind the ring, under a horizontal scrim (dark behind
+   the text column) plus a bottom fade. */
+.dx .hph {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
   overflow: hidden;
-  container-type: inline-size;
+  isolation: isolate;
+  pointer-events: none;
+  background: #1b2329;
 }
-/* Halftone field: drifts with a mouse pointer (HeroArc); bleeds 12px past the edges */
-.dx .hdots {
-  position: absolute;
-  left: -12px;
-  right: -12px;
-  bottom: -12px;
-  height: 452px;
-  background-image: radial-gradient(var(--p) 2px, transparent 2.4px);
-  background-size: 16px 16px;
-  opacity: 0.5;
-  -webkit-mask-image: radial-gradient(ellipse at 50% 100%, #000 10%, transparent 66%);
-  mask-image: radial-gradient(ellipse at 50% 100%, #000 10%, transparent 66%);
+.dx .hph-img {
+  object-fit: cover;
+  object-position: 50% 0%;
 }
-/* One arc layer (svg + nodes) over the whole hero. The arc and the node positions are drawn from
-   these CSS twins of arcLayout (arc-geometry.ts), in container units, so the server render, the
-   no-JS page and the island all agree at any width and height: hydration moves nothing (CLS 0).
-   The island's px geometry only places labels, sizes nodes and draws the sweep, on the same arc.
-   A size container: 100cqw = the hero width, 100cqh = its height (the legs run to the bottom).
-   1280+ (the base): R = min(680, 46% W), apex A = 48, stroke 2.1% W in 16..30, nodes over +/-70deg. */
-.dx .arcl {
+.dx .hph-tint,
+.dx .hph-scrim {
   position: absolute;
   inset: 0;
-  container-type: size;
-  --W: max(320px, 100cqw);
-  --cx: calc(var(--W) / 2);
-  --sw: round(clamp(16px, var(--W) * 0.021, 30px), 1px);
-  --R: min(680px, var(--W) * 0.46);
-  --A: 48px;
-  --span: 70deg;
-  /* legs: straight feet to the hero's bottom edge, plus a stroke (never shorter than a stroke) */
-  --E: max(var(--sw), 100cqh + var(--sw) - var(--A) - var(--R));
-  /* the H1 top line clears the arch where it crosses x = cx +/- min(380, W/2 - 24) (padTop) */
-  --pad: calc(
-    var(--A) + var(--R) * (1 - cos(asin(tan(atan2(min(380px, var(--W) / 2 - 24px), var(--R)))))) + var(--sw) / 2 + 14px
+}
+.dx .hph-tint {
+  background: color-mix(in srgb, var(--p) 28%, transparent);
+  mix-blend-mode: color;
+}
+.dx .hph-scrim {
+  background: linear-gradient(
+    180deg,
+    rgba(27, 35, 41, 0.5) 0%,
+    rgba(27, 35, 41, 0.84) 36%,
+    rgba(27, 35, 41, 0.95) 66%,
+    #1b2329 100%
   );
-  /* The arc is a <rect> rounded into an arch (rx = ry = R): its outline starts at the apex and runs
-     clockwise; its bottom half lies below the hero (clipped). The drawn dash starts at the left foot
-     (o back from the apex) and is L long, over a P-long outline: the comp's path, foot to foot. */
-  --P: calc(2 * pi * var(--R) + 2 * var(--E));
-  --L: calc(pi * var(--R) + 2 * var(--E));
-  --o: calc(pi * var(--R) / 2 + var(--E));
 }
-.dx .arc {
-  x: calc(var(--cx) - var(--R));
-  y: var(--A);
-  width: calc(2 * var(--R));
-  height: calc(2 * var(--R) + var(--E));
-  rx: var(--R);
-  ry: var(--R);
-  stroke-width: var(--sw);
+/* below 400 the H1 wraps into more lines and starts higher in the hero: the dark stop comes sooner */
+@media (max-width: 399px) {
+  .dx .hph-scrim {
+    background: linear-gradient(
+      180deg,
+      rgba(27, 35, 41, 0.5) 0%,
+      rgba(27, 35, 41, 0.84) 32%,
+      rgba(27, 35, 41, 0.95) 66%,
+      #1b2329 100%
+    );
+  }
 }
-.dx .arcs {
-  position: absolute;
-  left: 0;
-  top: 0;
+/* No systems (.h0): no hub over the seam, and the text sits where the fan would; darker from the top */
+.dx .h0 .hph-scrim {
+  background: linear-gradient(
+    180deg,
+    rgba(27, 35, 41, 0.8) 0%,
+    rgba(27, 35, 41, 0.9) 36%,
+    rgba(27, 35, 41, 0.95) 66%,
+    #1b2329 100%
+  );
 }
-.dx .arct {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
+@media (min-width: 1024px) {
+  /* bottom-anchored: the lower slice of the wide crop carries the seam furthest right, behind the ring */
+  .dx .hph-img {
+    object-position: 50% 100%;
+  }
+  .dx .hph-scrim {
+    background:
+      linear-gradient(180deg, transparent 62%, #1b2329 100%),
+      linear-gradient(
+        90deg,
+        rgba(27, 35, 41, 0.94) 0%,
+        rgba(27, 35, 41, 0.84) 42%,
+        rgba(27, 35, 41, 0.62) 70%,
+        rgba(27, 35, 41, 0.72) 100%
+      );
+  }
+  /* no systems: one centred column, so the scrim is dark across the middle and the photo shows at the sides */
+  .dx .h0 .hph-scrim {
+    background:
+      linear-gradient(180deg, transparent 62%, #1b2329 100%),
+      linear-gradient(
+        90deg,
+        rgba(27, 35, 41, 0.6) 0%,
+        rgba(27, 35, 41, 0.9) 24%,
+        rgba(27, 35, 41, 0.9) 76%,
+        rgba(27, 35, 41, 0.6) 100%
+      );
+  }
 }
-.dx .node {
-  position: absolute;
-  width: 0;
-  height: 0;
-}
-/* A node sits at angle phi = span * t (t in -1..1, inline) on the arc; it settles in from 30% of the
-   way to the text */
-.dx .arcl .node {
-  --phi: calc(var(--span) * var(--t, 0));
-  left: calc(var(--cx) + sin(var(--phi)) * var(--R));
-  top: calc(var(--A) + var(--R) - cos(var(--phi)) * var(--R));
-  --dx: calc(sin(var(--phi)) * var(--R) * -0.3);
-  --dy: calc((var(--pad) + 120px - var(--A) - var(--R) + cos(var(--phi)) * var(--R)) * 0.3);
-}
-.dx .halo {
-  position: absolute;
-  box-sizing: border-box;
-  border-radius: 50%;
-  border: 2.5px solid color-mix(in srgb, #ffffff 65%, var(--a));
-  background: rgba(255, 255, 255, 0.12);
-  opacity: 0;
-  pointer-events: none;
-}
-.dx .nb {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  cursor: pointer;
-  pointer-events: auto;
-}
-.dx .nd {
-  display: block;
-  box-sizing: border-box;
-  border-radius: 50%;
-}
-.dx .ndot {
-  position: relative;
-  display: block;
-  box-sizing: border-box;
-  border-radius: 50%;
-}
-.dx .tip {
-  position: absolute;
-  left: 0;
-  z-index: 1;
-  white-space: nowrap;
-  background: #ffffff;
-  color: #1b2329;
-  font-size: 14px;
-  line-height: 1.4;
-  font-weight: 700;
-  pointer-events: none;
-  box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.5);
-}
-.dx .tipd {
-  display: block;
-  width: max-content;
-  max-width: 240px;
-  margin-top: 2px;
-  white-space: normal;
-  font-weight: 600;
-  color: #3b4a52;
-}
-/* Before the island measures, each band shows its own fallback arc */
-.dx .arcb {
-  display: none;
-}
-
-/* The hero content, in normal flow (longer CMS copy grows the hero). padding-top clears the arch
-   and min-height follows it: the CSS twins of arcLayout's padTop / minHeight (arc-geometry.ts),
-   exact below 1280; at 1280+ the arch's shoulder (a square root) is a two-chord fit within 0.5px. */
 .dx .hin {
   position: relative;
   z-index: 2;
-  box-sizing: border-box;
-  padding: 197px 24px 72px;
-  padding-top: max(214.54px - (100cqw - 1280px) * 0.1165, 200.56px - (100cqw - 1400px) * 0.0951, 193.11px);
-  padding-top: round(max(214.54px - (100cqw - 1280px) * 0.1165, 200.56px - (100cqw - 1400px) * 0.0951, 193.11px), 1px);
-  min-height: calc(48px + min(680px, 46cqw) * 0.92);
-  min-height: round(48px + min(680px, 46cqw) * 0.92, 1px);
-}
-.dx .hbox {
-  max-width: 960px;
+  max-width: 1328px;
   margin: 0 auto;
+  box-sizing: border-box;
+  padding: 24px 20px 48px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'hub' 'text' 'act';
   text-align: center;
 }
-/* H1 = hero.statement; size capped at 52 so the hero form ends above a 1440x900 fold */
+/* the text and actions paint over the hub's scrim disc where it reaches past the fan */
+.dx .htext {
+  grid-area: text;
+  min-width: 0;
+  position: relative;
+  z-index: 1;
+}
+.dx .hhub {
+  grid-area: hub;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+.dx .hact {
+  grid-area: act;
+  min-width: 0;
+  margin-top: 24px;
+  position: relative;
+  z-index: 1;
+}
+/* The two actions (Hero): primary white pill, secondary white outline pill, both 52px. Side by
+   side and centred below 1024 (each grows from 140px on phones; stacked full width below 390),
+   left-aligned beside the text from 1024. */
+.dx .hcta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+.dx .hcta > a {
+  flex: 0 0 auto;
+}
+@media (max-width: 767px) {
+  .dx .hcta > a {
+    flex: 1 1 auto;
+    min-width: 140px;
+    max-width: 260px;
+  }
+}
+@media (max-width: 389px) {
+  .dx .hcta {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .dx .hcta > a {
+    max-width: none;
+  }
+}
+/* H1 = hero.statement; per band in Bands (34-40 on phones, up to 56 beside the ring) */
 .dx .h1 {
   margin: 0 auto;
   max-width: 760px;
-  font-size: clamp(34px, 2vw + 23px, 52px);
+  font-size: clamp(34px, 2vw + 23px, 40px);
   line-height: 1.06;
   font-weight: 900;
   letter-spacing: -0.025em;
@@ -1375,7 +2032,270 @@ body:has(.dx) {
   background: var(--a);
   vertical-align: middle;
 }
-/* Status line = the arc's legend; each mark is drawn like its node */
+
+/* The system hub (HeroHub). Per band: the box (a 5:3 fan below 1024, a square ring from 1024), the
+   node and core sizes, and which positions the nodes use (hub-layout.ts writes --mx/--my phone fan,
+   --tx/--ty tablet fan, --rx/--ry ring on each node; the beams use the same numbers). The base is
+   the phone fan. --cy is the core's centre (fan: 82% down; ring: the middle). */
+.dx .hub {
+  --node-max: 44px;
+  --node-fit: 11.4cqw;
+  --core: 64px;
+  --cy: 82%;
+  width: min(100%, 560px);
+}
+.dx .hub-box {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 5 / 3;
+  container-type: inline-size;
+}
+/* The scrim disc: a soft charcoal pool behind the beams, core and nodes, so the hub reads over the
+   photo's light seam (the image files are untouched). An ellipse under the fan (it reaches below
+   the core), a disc behind the ring (Bands). First in paint order: everything else sits on it. */
+.dx .hub-box::before {
+  content: '';
+  position: absolute;
+  inset: -6% -4% -14%;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgba(27, 35, 41, 0.8) 0%,
+    rgba(27, 35, 41, 0.66) 55%,
+    rgba(27, 35, 41, 0) 100%
+  );
+  pointer-events: none;
+}
+/* One beam SVG per band; strokes are in viewBox units, so --u (viewBox width / box width, via
+   tan(atan2()) because CSS cannot divide lengths) keeps them at true px */
+.dx .hub-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  display: none;
+  --u: tan(atan2(500px, 100cqw));
+}
+.dx .hub-svg-m {
+  display: block;
+}
+.dx .hb {
+  fill: none;
+  stroke-linecap: round;
+  transition: stroke 0.18s;
+}
+/* online: a solid accent beam (it carries the light); status unknown: a faint solid beam; offline:
+   dashed (a non-colour cue); coming soon: no beam. Stale data draws online like unknown. */
+.dx .hb.st-on {
+  stroke: color-mix(in srgb, var(--a) 38%, transparent);
+  stroke-width: calc(1.5px * var(--u));
+}
+.dx .hb.st-unk,
+.dx .hub[data-stale] .hb.st-on {
+  stroke: rgba(255, 255, 255, 0.18);
+  stroke-width: calc(1px * var(--u));
+}
+.dx .hb.st-off {
+  stroke: rgba(255, 255, 255, 0.16);
+  stroke-width: 1px;
+  stroke-dasharray: 4 6;
+  vector-effect: non-scaling-stroke;
+}
+.dx .hb.st-on[data-hot] {
+  stroke: color-mix(in srgb, var(--a) 85%, transparent);
+}
+.dx .hb:is(.st-unk, .st-off)[data-hot],
+.dx .hub[data-stale] .hb.st-on[data-hot] {
+  stroke: rgba(255, 255, 255, 0.5);
+}
+.dx .hub-light {
+  fill: none;
+  stroke: var(--a);
+  stroke-width: calc(2px * var(--u));
+  stroke-linecap: round;
+}
+/* A static glow behind the core */
+.dx .hub-halo {
+  position: absolute;
+  left: 50%;
+  top: var(--cy);
+  width: calc(var(--core) * 2.2);
+  height: calc(var(--core) * 2.2);
+  margin: calc(var(--core) * -1.1) 0 0 calc(var(--core) * -1.1);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--a) 22%, transparent), transparent);
+  pointer-events: none;
+}
+/* The core: the DxT wordmark on the charcoal, ringed in the accent */
+.dx .hub-core {
+  position: absolute;
+  left: 50%;
+  top: var(--cy);
+  width: var(--core);
+  height: var(--core);
+  margin: calc(var(--core) / -2) 0 0 calc(var(--core) / -2);
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: #1b2329;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--a) 45%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dx .hub-core .wm {
+  width: calc(var(--core) * 0.54);
+  height: auto;
+}
+/* The beam lights (HubLights): over the beams, under the core and nodes */
+.dx .hub-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.dx .hub-nodes {
+  position: absolute;
+  inset: 0;
+  /* A node is --node-max (per band), shrunk where the box is too small for it: --node-fit is the
+     tightest node spacing (diagonal neighbours included) as a share of the box width, so two
+     nodes never touch (2px apart at least) however narrow the phone fan or short the ring */
+  --node: min(var(--node-max), calc(var(--node-fit, 100cqw) - 2px));
+}
+/* A node: a link to its card. Its logo plate (LogoFrame, dark) sits on a charcoal backing so
+   beams never show through a dimmed plate; the plate lifts on hover and keyboard focus. */
+.dx .hub-n {
+  --lf: var(--node);
+  position: absolute;
+  left: var(--mx);
+  top: var(--my);
+  display: block;
+  width: var(--node);
+  height: var(--node);
+  margin: calc(var(--node) / -2) 0 0 calc(var(--node) / -2);
+  border-radius: calc(var(--node) * 0.29);
+  background: #1b2329;
+  color: #ffffff;
+  text-decoration: none;
+}
+.dx .hub-n .lf {
+  border-radius: calc(var(--node) * 0.29);
+  transition:
+    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.18s;
+}
+.dx .hub-n:focus-visible .lf {
+  transform: translateY(-2px);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--a) 55%, transparent);
+}
+/* coming soon: the plate is 8px smaller so its dashed ring (4px out) keeps the node's outer size,
+   and spacing that fits the other nodes fits it too */
+.dx .hub-n.st-soon {
+  --node: calc(min(var(--node-max), calc(var(--node-fit, 100cqw) - 2px)) - 8px);
+}
+/* offline: dimmed and grey, never a label; coming soon: dimmed inside a dashed ring */
+.dx .hub-n:is(.st-off, .st-soon) .lf {
+  opacity: 0.42;
+}
+.dx .hub-n.st-off .lf {
+  filter: grayscale(1);
+}
+.dx .hub-n.st-soon::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.35);
+  border-radius: calc(var(--node) * 0.29 + 4px);
+  pointer-events: none;
+}
+/* "+N": the systems not shown in this band, a link to the Systems list */
+.dx .hub-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #26323a;
+  font-size: calc(var(--node) * 0.34);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  transition:
+    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.18s;
+}
+.dx .hub-more:focus-visible {
+  transform: translateY(-2px);
+}
+.dx .hub-mw,
+.dx .hub-xm {
+  display: none;
+}
+/* Entrance (CSS, server-rendered, so complete without JS): the core, then the beams draw in from
+   their nodes, then the nodes settle; nodes done ~0.97s after first paint (12 nodes). From-only keyframes: with no animation
+   (reduced motion) everything is in its final state. */
+.dx .hub-core {
+  animation: dx-core 0.48s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
+}
+.dx .hb:is(.st-on, .st-unk) {
+  stroke-dasharray: 1;
+  animation: dx-beam 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(250ms + var(--i, 0) * 30ms);
+}
+.dx .hb.st-off {
+  animation: dx-fade 0.4s ease-out both;
+  animation-delay: calc(250ms + var(--i, 0) * 30ms);
+}
+.dx .hub-n {
+  animation: dx-node 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(300ms + var(--i, 0) * 28ms);
+}
+/* Once per page: HubLights sets data-in 1.5s after mount (the entrance is long done) and never
+   removes it, so an element a band change shows again (display none -> block restarts CSS
+   animations) appears in its final state instead of replaying the entrance. */
+.dx .hub[data-in] :is(.hub-core, .hb, .hub-n) {
+  animation: none;
+}
+/* The tooltip (HubTip, portalled into #dx-portal): name, then the status mark and word */
+.dx .hub-tip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.35;
+  text-align: left;
+}
+.dx .hub-tn {
+  font-weight: 700;
+}
+.dx .hub-ts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: #3b4a52;
+}
+.dx .tmk {
+  flex: none;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.dx .tmk-online {
+  background: #1b2329;
+}
+.dx .tmk-offline {
+  background: linear-gradient(135deg, transparent 40%, #1b2329 40% 60%, transparent 60%) #ffffff;
+  border: 2px solid #1b2329;
+}
+.dx .tmk-unknown {
+  border: 2px dashed #1b2329;
+}
+.dx .tmk-soon {
+  border: 2px solid #8a9aa0;
+}
+
+/* Status line = the hub's legend; each mark is drawn like its node. The online count leads at
+   full weight; the other states and the check time are quiet. */
 .dx .hleg {
   margin: 10px auto 0;
   display: flex;
@@ -1388,13 +2308,21 @@ body:has(.dx) {
   font-weight: 600;
   letter-spacing: 0.01em;
   font-variant-numeric: tabular-nums;
-  color: #ffffff;
+  color: #c9d6da;
 }
 .dx .lgi {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   white-space: nowrap;
+}
+.dx .lg-lead {
+  color: #ffffff;
+  font-weight: 700;
+}
+.dx .lg-q {
+  color: #c9d6da;
+  font-weight: 600;
 }
 .dx .mk {
   flex: none;
@@ -1428,100 +2356,67 @@ body:has(.dx) {
   background: #5e747a;
 }
 
-/* Signed in: the visitor's own systems (#your-systems) */
-.dx .mine {
-  box-sizing: border-box;
-  padding: 18px 18px 20px;
-  border-radius: 32px;
-  background: #ffffff;
-  color: #1b2329;
-  text-align: left;
-}
-.dx .mine-hd {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0 16px;
-  padding: 0 6px;
-}
-.dx .mine-h {
-  margin: 0;
-  font-size: 24px;
-  line-height: 1.2;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-}
-.dx .mine-all {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  font-size: 16px;
-  font-weight: 700;
-  color: #1b2329;
-}
-.dx .mine-ul {
-  list-style: none;
-  margin: 6px 0 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-  gap: 10px;
-}
-.dx .mli {
-  display: grid;
-}
+/* A system card's link (the Systems cards: .pill.lv.scd); its surface is the .sf child */
 .dx .pill {
   display: grid;
   border-radius: 999px;
   color: #1b2329;
   text-decoration: none;
 }
-.dx .pills {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 60px;
-  box-sizing: border-box;
-  padding: 7px 18px 7px 7px;
-  border-radius: 999px;
-}
-.dx .pill .pills {
-  background: var(--fldbg);
-  border: 2px solid var(--fldb);
-}
-/* offline: flat and inert (no edge, no arrow, no lift) */
-.dx .pstill {
-  background: var(--sage);
-  color: #1b2329;
-}
-.dx .lg {
+/* LogoFrame: one frame for every system logo. A white rounded square sized by --lf, the logo
+   contained in its padding; a system without a logo (or whose logo fails) gets the monogram in the
+   same geometry. On charcoal (.lf-dk, the hub) the edge is a faint white and the monogram plate
+   lifts off the page. */
+.dx .lf {
+  /* the size: --lf from a parent (the hub sets it per band) or the size prop, else 48px */
+  --lfs: var(--lf, 48px);
   flex: none;
-  width: 44px;
-  height: 44px;
+  display: inline-flex;
+  width: var(--lfs);
+  height: var(--lfs);
+}
+.dx .lf-img,
+.dx .lf-mono {
+  width: 100%;
+  height: 100%;
   box-sizing: border-box;
-  padding: 7px;
-  border-radius: 50%;
+  border-radius: calc(var(--lfs) * 7 / 24); /* 14px at 48 */
+}
+.dx .lf-img {
+  display: block;
+  padding: calc(var(--lfs) * 0.104);
   border: 1px solid var(--line2);
   background: #ffffff;
+  box-shadow: 0 1px 2px rgba(27, 35, 41, 0.06);
   object-fit: contain;
 }
-.dx .lg-tile {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
+.dx .lf-mono {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
+  background: #1b2329;
+  color: var(--a);
+  font-size: calc(var(--lfs) * 0.42);
   font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
-/* a logo hides its tile until it fails to load (the island then sets img[hidden]) */
-.dx .lg + .lg-tile {
+.dx .lf-dk .lf-img {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+.dx .lf-dk .lf-mono {
+  background: #26323a;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--a) 45%, transparent);
+}
+/* the monogram waits behind a logo until the logo fails to load (LogoFallback sets img[hidden]) */
+.dx .lf-img + .lf-mono {
   display: none;
 }
-.dx .lg[hidden] + .lg-tile {
+.dx .lf-img[hidden] {
+  display: none;
+}
+.dx .lf-img[hidden] + .lf-mono {
   display: flex;
 }
 .dx .pn {
@@ -1536,10 +2431,12 @@ body:has(.dx) {
   font-weight: 700;
   overflow-wrap: anywhere;
 }
+/* the status line: the mark, then the words. The gap clears the online pulse at its full size
+   (the ring reaches 9px past the dot, .pdot::after) by 2px, so the ring never crosses the label */
 .dx .pst {
   display: inline-flex;
   align-items: flex-start;
-  gap: 6px;
+  gap: 11px;
   margin-top: 2px;
   font-size: 14px;
   line-height: 1.4;
@@ -1557,28 +2454,12 @@ body:has(.dx) {
   margin-top: 5px;
   box-sizing: border-box;
   border-radius: 50%;
-  background: #1b2329;
+  /* live: the action colour (theme primary into the charcoal) with a soft halo */
+  background: color-mix(in srgb, var(--p) 45%, #1b2329);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--p) 22%, transparent);
 }
 .dx .pa {
   flex: none;
-}
-.dx .mine-none {
-  margin: 6px 6px 4px;
-  font-size: 16px;
-  line-height: 1.5;
-  color: #3b4a52;
-}
-.dx .mnote {
-  gap: 0 8px;
-  font-size: 16px;
-}
-/* Node -> system flight: the light's box (its four dots are .fy) */
-.dx .fly {
-  position: fixed;
-  left: 0;
-  top: 0;
-  z-index: 30;
-  pointer-events: none;
 }
 
 /* ── Header ────────────────────────────────────────────────────────────── */
@@ -1589,6 +2470,7 @@ body:has(.dx) {
   z-index: 20;
   height: 80px;
   background: rgba(27, 35, 41, 0.94);
+  box-shadow: 0 8px 24px -16px rgba(0, 0, 0, 0.5);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
 }
@@ -1644,33 +2526,12 @@ body:has(.dx) {
 .dx .ni {
   display: none;
 }
-.dx .sib {
-  margin-left: 8px;
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 24px;
-  border-radius: 999px;
-  background: #ffffff;
-  color: #1b2329;
-  font-size: 16px;
-  font-weight: 700;
-  text-decoration: none;
-  white-space: nowrap;
-}
 
 /* ── Footer ────────────────────────────────────────────────────────────── */
 
 .dx .ftr {
   position: relative;
-  overflow: hidden;
   background: #1b2329;
-}
-.dx .farc {
-  position: absolute;
-  right: 56px;
-  bottom: -40px;
-  opacity: 0.9;
 }
 .dx .fsec {
   position: relative;
@@ -1719,30 +2580,33 @@ body:has(.dx) {
 /* ── Hover (pointer devices only) ──────────────────────────────────────── */
 
 @media (hover: hover) {
-  .dx .nb:hover .nd {
-    transform: scale(1.3);
-  }
-  .dx .chip:hover .sf,
   .dx .navl:hover {
-    color: #ffffff !important;
-    text-decoration: underline !important;
+    color: #ffffff;
+    text-decoration: underline;
     text-underline-offset: 6px;
-    text-decoration-thickness: 2px !important;
+    text-decoration-thickness: 2px;
   }
-  .dx .sib:hover {
-    background: color-mix(in srgb, var(--a) 20%, #ffffff) !important;
+  .dx a.scd:hover .scta {
+    text-decoration-line: underline;
   }
-  .dx form button[type='submit']:not([aria-disabled='true']):hover {
-    filter: brightness(0.88);
+  /* a hovered chip lifts onto white, its ink stays charcoal (as when its panel is open) */
+  .dx .chip:hover .sf {
+    background: #ffffff;
   }
-  .dx .pill:hover .sf,
   .dx .chip:hover .sf {
     transform: translateY(-2px);
   }
-  .dx a.pill:hover .sf {
+  /* live cards only (a.scd): the link stays still, its .sf surface lifts (offline .ps: nothing) */
+  .dx a.scd:hover .sf {
+    transform: translateY(-2px);
     box-shadow: 0 12px 26px -16px rgba(27, 35, 41, 0.5);
+    transition-duration: 0.18s;
   }
-  .dx a.pill:hover .pa {
+  .dx a.scd.sfeat:hover .sf {
+    transform: translateY(-3px);
+    box-shadow: 0 28px 52px -26px rgba(27, 35, 41, 0.5);
+  }
+  .dx a.scd:hover .pa {
     transform: translate(2px, -2px);
   }
 }
@@ -1751,95 +2615,29 @@ body:has(.dx) {
     transform: scale(0.98);
   }
 }
+/* An online card's one pulse (ScrollMotion adds .pz once, when the spine has reached its line and
+   the card is in view; never for offline, unknown or coming soon, stale data or reduced motion) */
+@media (prefers-reduced-motion: no-preference) {
+  .dx:not(.rm) a.lv.pz .pdot:not(.d-off, .d-unk)::after {
+    animation:
+      dx-pz 0.9s cubic-bezier(0.16, 1, 0.3, 1) 1 both,
+      dx-pz-o 0.9s linear 1 both;
+  }
+}
 
 /* ── Breakpoints ───────────────────────────────────────────────────────── */
 
 @media (min-width: 640px) {
-  .dx .fbar {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
-    gap: 12px 14px;
-    padding: 22px 24px 24px;
-    border-radius: 34px;
-  }
-  .dx .fbar textarea.fld {
-    min-height: 80px;
-  }
-  .dx .fbar > .fh,
-  .dx .fbar > .f3,
-  .dx .fbar > .fa {
-    grid-column: 1/-1;
-  }
-  .dx .fa {
-    display: flex;
-    justify-content: flex-end;
-  }
-  .dx .fa > button {
-    width: auto;
-  }
   .dx .scard {
     padding: 22px 30px;
     border-radius: 44px;
   }
 }
 
-@media (min-width: 1280px) {
-  .dx .fw {
-    max-width: 920px;
-  }
-  .dx .fbar {
-    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.5fr) auto;
-    padding: 22px 28px 24px 32px;
-    border-radius: 40px;
-  }
-  .dx .fbar textarea.fld {
-    min-height: 48px;
-    height: 48px;
-    padding: 11px 16px;
-    field-sizing: content;
-    max-height: 168px;
-  }
-  @supports (field-sizing: content) {
-    .dx .fbar textarea.fld {
-      height: auto;
-      resize: none;
-    }
-  }
-  .dx .fbar > .fh {
-    grid-column: auto;
-    align-self: start;
-    max-width: 9em;
-    margin-top: 30px;
-    padding-right: 6px;
-  }
-  .dx .fbar > .f2 {
-    grid-column: 3/5;
-  }
-  .dx .fbar > .f3 {
-    grid-column: 1/4;
-  }
-  .dx .fbar > .fa {
-    grid-column: 4;
-    align-self: start;
-    margin-top: 22px;
-  }
-}
-
 @media (max-width: 1023px) {
-  .dx .row {
-    grid-template-columns: minmax(0, 1fr) !important;
-  }
   .dx .sec {
     padding-left: 24px !important;
     padding-right: 24px !important;
-  }
-  .dx .farc {
-    width: 150px;
-    height: 75px;
-    right: 16px !important;
-    bottom: -24px !important;
-  }
-  .dx .fsec {
-    padding-bottom: 88px !important;
   }
 }
 
@@ -1861,10 +2659,6 @@ body:has(.dx) {
     padding: 0 6px !important;
     font-size: 15px !important;
   }
-  .dx .sib {
-    margin-left: 2px !important;
-    padding: 0 12px !important;
-  }
   .dx .sec {
     padding-left: 20px !important;
     padding-right: 20px !important;
@@ -1873,30 +2667,26 @@ body:has(.dx) {
     padding: 64px 0 72px !important;
   }
   .dx .plist {
-    gap: 8px !important;
+    gap: 12px;
   }
   .dx .copy {
     margin-left: 0 !important;
     flex-basis: 100%;
   }
-  .dx .rail,
-  .dx .rh {
-    bottom: 72px !important;
-  }
   .dx .lsep {
     display: none;
   }
-  .dx .rh::after {
+  .dx .spn-h::after {
     width: 10px;
     height: 10px;
     left: -5px;
     bottom: -5px;
     box-shadow:
-      0 0 0 2px var(--rc),
-      0 0 10px 3px var(--rc0);
+      0 0 0 2px var(--spn-c),
+      0 0 10px 3px var(--spn-c0);
   }
-  .dx .rn i {
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--rc0) 40%, transparent);
+  .dx .spn-n i {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--spn-c0) 40%, transparent);
   }
 }
 
@@ -1915,9 +2705,18 @@ body:has(.dx) {
   }
 }
 
+/* 1024+: two groups on the content edges, the lockup left and help, links and (c) right */
 @media (min-width: 1024px) {
+  .dx .ftr {
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
   .dx .fsec {
-    padding-right: 340px !important;
+    justify-content: space-between;
+  }
+  .dx .copy {
+    margin-left: auto;
+    justify-content: flex-end;
+    text-align: right;
   }
 }
 
@@ -1928,9 +2727,6 @@ body:has(.dx) {
   }
   .dx .navl {
     padding: 0 3px !important;
-  }
-  .dx .sib {
-    padding: 0 10px !important;
   }
 }
 
@@ -1955,124 +2751,172 @@ body:has(.dx) {
     clip: rect(0 0 0 0);
     white-space: nowrap;
   }
-  .dx .sib {
-    padding: 0 10px !important;
-    font-size: 15px !important;
-  }
-  .dx #your-systems {
-    padding-left: 12px !important;
-    padding-right: 12px !important;
-  }
-  .dx #your-systems .sf,
-  .dx #your-systems li > div {
-    gap: 10px !important;
-    padding-right: 14px !important;
-  }
 }
 
-/* ── Hero bands (the arc island's isPhoneLayout and width bands) ────────── */
+/* ── Bands: the hero and its hub (the spine's bands are in "Spine tokens") ── */
 
-/* The rail's twins follow the same bands: below 1280 the legs sit half a stroke in; the section's
-   side padding is 56 / 24 (< 1024) / 20 (< 640); phones: no legs, rails 10px in, thinner */
-@media (max-width: 1279px) {
-  .dx .sys {
-    --R: min(680px, var(--W) * 0.5 - var(--sw) / 2);
+/* Hero, below 768: the phone fan bleeds 8px past the text column on each side */
+@media (max-width: 767px) {
+  .dx .hhub {
+    margin-left: -8px;
+    margin-right: -8px;
   }
 }
-@media (max-width: 1023px) {
-  .dx .sys {
-    --cl: 24px;
+@media (max-width: 389px) {
+  .dx .hub {
+    --node-max: 36px;
+    --core: 56px;
   }
 }
-@media (max-width: 639px) {
-  .dx .sys {
-    --cl: 20px;
+/* below 360 the phone fan is under 304px wide: smaller nodes keep diagonal neighbours apart */
+@media (max-width: 359px) {
+  .dx .hub {
+    --node-max: 32px;
   }
 }
-@media (max-width: 767px), (max-height: 499px) and (max-width: 1279px) {
-  .dx .sys {
-    --rx: 10px;
-    --rw: 2px;
-    --nd: 11px;
+/* 768-1023: the tablet fan, every system up to 12 (else 11 + "+N") */
+@media (min-width: 768px) {
+  .dx .hin {
+    padding: 32px 24px 56px;
   }
-  .dx .rstub {
+  .dx .h1 {
+    max-width: 680px;
+    font-size: clamp(36px, 2vw + 23px, 46px);
+  }
+  /* 720 wide: 12 nodes of 52px never touch, diagonal neighbours included */
+  .dx .hub {
+    --node-max: 52px;
+    --node-fit: 100cqw;
+    --core: 76px;
+    width: min(100%, 720px);
+  }
+  .dx .hub-svg-m {
+    display: none;
+  }
+  .dx .hub-svg-t {
+    display: block;
+  }
+  .dx .hub-n {
+    left: var(--tx);
+    top: var(--ty);
+  }
+  .dx .hub-xm {
+    display: block;
+  }
+  .dx .hub-mw {
+    display: flex;
+  }
+  .dx .hub-mp {
     display: none;
   }
 }
-
+/* 1024+: two columns, the hub ring on the right as the focal element, the text and the actions
+   vertically centred beside it. --box (the ring's side) follows the viewport height too, so the
+   whole hero fits the first view; its floor keeps 12 nodes apart on short screens. */
+@media (min-width: 1024px) {
+  .dx .hin {
+    --box: clamp(340px, min(42vw, calc(100svh - 220px)), 480px);
+    padding: 48px 56px 56px;
+    grid-template-columns: minmax(0, 1fr) var(--box);
+    grid-template-rows: 1fr auto auto 1fr;
+    grid-template-areas: '. hub' 'text hub' 'act hub' '. hub';
+    column-gap: 48px;
+    text-align: left;
+  }
+  .dx .h1 {
+    margin: 0;
+    font-size: clamp(36px, 1.2vw + 30px, 46px);
+  }
+  .dx .hsub {
+    margin-left: 0;
+    margin-right: 0;
+    max-width: 600px;
+  }
+  .dx .hleg {
+    justify-content: flex-start;
+  }
+  .dx .hact {
+    margin-top: 28px;
+  }
+  .dx .hcta {
+    justify-content: flex-start;
+  }
+  .dx .hhub {
+    align-self: center;
+    margin: 0;
+  }
+  .dx .hub {
+    --node-max: 48px;
+    --node-fit: 15cqw;
+    --core: 92px;
+    --cy: 50%;
+    width: var(--box);
+  }
+  .dx .hub-box {
+    aspect-ratio: 1;
+  }
+  /* behind the ring: a disc a tenth wider than the box on every side */
+  .dx .hub-box::before {
+    inset: -10%;
+  }
+  .dx .hub-svg {
+    --u: tan(atan2(400px, 100cqw));
+  }
+  .dx .hub-svg-t {
+    display: none;
+  }
+  .dx .hub-svg-r {
+    display: block;
+  }
+  .dx .hub-n {
+    left: var(--rx);
+    top: var(--ry);
+  }
+  /* no systems: one centred column (max 760), the actions centred */
+  .dx .h0 .hin {
+    grid-template-columns: minmax(0, 760px);
+    grid-template-rows: none;
+    grid-template-areas: 'text' 'act';
+    justify-content: center;
+    text-align: center;
+  }
+  .dx .h0 .h1 {
+    margin: 0 auto;
+  }
+  .dx .h0 .hsub {
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .dx .h0 .hleg,
+  .dx .h0 .hcta {
+    justify-content: center;
+  }
+}
 @media (min-width: 1280px) {
-  .dx .arcb-d {
-    display: block;
+  .dx .hin {
+    --box: clamp(360px, min(46vw, calc(100svh - 236px)), 600px);
+    padding: 56px 56px 64px;
+    column-gap: 64px;
+  }
+  .dx .h1 {
+    max-width: 600px;
+    font-size: clamp(36px, 1.2vw + 37px, 56px);
+  }
+  .dx .hsub {
+    max-width: 560px;
+    font-size: 18px;
+    line-height: 1.6;
+  }
+  .dx .hub {
+    --node-max: 56px;
+    --core: 112px;
   }
 }
-@media (max-width: 1279px) {
-  .dx .arcb-w {
-    display: block;
-  }
-  /* 768-1279: R = 50% - stroke/2 (the whole stroke shows), apex 72 (1024+) or 64 */
-  .dx .arcl {
-    --R: min(680px, var(--W) * 0.5 - var(--sw) / 2);
-    --A: 72px;
-    --pad: calc(var(--A) + var(--R) * 0.25 + 34px);
-  }
-  /* 768-1279: a wider arch; padTop = A + R * .25 + 34 (1024+) or .3 (768-1023), R = 50% - stroke/2 */
-  .dx .hin {
-    padding-top: calc(106px + min(680px, 50cqw - clamp(16px, 2.1cqw, 30px) / 2) * 0.25);
-    padding-top: round(106px + min(680px, 50cqw - clamp(16px, 2.1cqw, 30px) / 2) * 0.25, 1px);
-    min-height: calc(72px + min(680px, 50cqw - clamp(16px, 2.1cqw, 30px) / 2) * 0.92);
-    min-height: round(72px + min(680px, 50cqw - clamp(16px, 2.1cqw, 30px) / 2) * 0.92, 1px);
-  }
-}
-@media (max-width: 1023px) {
-  .dx .arcb-w {
-    display: none;
-  }
-  .dx .arcb-t {
-    display: block;
-  }
-  .dx .arcl {
-    --A: 64px;
-    --pad: calc(var(--A) + var(--R) * 0.3 + 34px);
-  }
-  .dx .hin {
-    padding-top: calc(98px + min(680px, 50cqw - clamp(16px, 2.1cqw, 30px) / 2) * 0.3);
-    padding-top: round(98px + min(680px, 50cqw - clamp(16px, 2.1cqw, 30px) / 2) * 0.3, 1px);
-    min-height: calc(64px + min(680px, 50cqw - clamp(16px, 2.1cqw, 30px) / 2) * 0.92);
-    min-height: round(64px + min(680px, 50cqw - clamp(16px, 2.1cqw, 30px) / 2) * 0.92, 1px);
-  }
-}
-/* Phones (< 768, or a short landscape window below 1280): a shallow crown arc above the text */
-@media (max-width: 767px), (max-height: 499px) and (max-width: 1279px) {
-  .dx .arcb-t,
-  .dx .arcb-w {
-    display: none;
-  }
-  .dx .arcb-m {
-    display: block;
-  }
-  /* The crown: a chord c = W - 32 at sag 40..60 (11% of c) under the apex A = 46, so
-     R = c^2 / 8sag + sag/2, and the arc spans +/-h0 with tan(h0/2) = 2sag/c. CSS cannot divide lengths
-     or turn an angle into a number, so a / b is tan(atan2(a, b)) and h0 (radians) is 2 atan(u) by
-     its series (u <= .28: 5 terms are exact to 1e-7). Nodes span +/-asin((c/2 - 14) / R). */
-  .dx .arcl {
-    --sw: 10px;
-    --A: 46px;
-    --c: calc(var(--W) - 32px);
-    --sag: clamp(40px, var(--c) * 0.11, 60px);
-    --R: calc(var(--c) * tan(atan2(var(--c), 8 * var(--sag))) + var(--sag) / 2);
-    --span: asin(tan(atan2(var(--c) / 2 - 14px, var(--R))));
-    --u: tan(atan2(2 * var(--sag), var(--c)));
-    --h0: calc(2 * (var(--u) - pow(var(--u), 3) / 3 + pow(var(--u), 5) / 5 - pow(var(--u), 7) / 7 + pow(var(--u), 9) / 9));
-    --E: var(--sw);
-    --L: calc(2 * var(--R) * var(--h0));
-    --o: calc(var(--R) * var(--h0));
-    --pad: calc(var(--A) + var(--sag) + 10px);
-  }
-  .dx .hin {
-    padding: 96px 20px 40px;
-    padding-top: calc(56px + clamp(40px, (100cqw - 32px) * 0.11, 60px));
-    padding-top: round(56px + clamp(40px, (100cqw - 32px) * 0.11, 60px), 1px);
-    min-height: 0;
+@media (hover: hover) {
+  .dx .hub-n:hover .lf,
+  .dx .hub-more:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--a) 55%, transparent);
   }
 }
 
@@ -2087,6 +2931,10 @@ body:has(.dx) {
 .dx.rm .pa {
   transform: none !important;
 }
+/* the Systems pulse ring: never (it is gated on motion too; belt and braces) */
+.dx.rm .pdot::after {
+  animation: none !important;
+}
 @media (prefers-reduced-motion: reduce) {
   .dx *,
   .dx *::before {
@@ -2096,5 +2944,8 @@ body:has(.dx) {
   .dx .sf,
   .dx .pa {
     transform: none !important;
+  }
+  .dx .pdot::after {
+    animation: none !important;
   }
 }

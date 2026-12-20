@@ -126,4 +126,22 @@ describe('Home (landing URL security wiring)', () => {
     expect(mockGetEnabledPublicSystems).not.toHaveBeenCalled()
     expect(mockGetEnabledSystemUrlsAsService).not.toHaveBeenCalled()
   })
+
+  it('one health-check run reads as one time: every check time is snapped to the newest, once', async () => {
+    session('out')
+    const run = [
+      { ...PUBLIC_SYSTEMS[0], lastCheckedAt: '2026-12-19 11:59:00+00' },
+      { ...PUBLIC_SYSTEMS[1], lastCheckedAt: '2026-12-19 11:58:10+00' },
+      { ...PUBLIC_SYSTEMS[2], lastCheckedAt: '2026-12-19 11:57:30+00' },
+      { ...PUBLIC_SYSTEMS[3], lastCheckedAt: '2026-12-19 11:58:59+00' },
+    ]
+    mockGetEnabledPublicSystems.mockResolvedValue(run)
+    const html = await renderHome()
+    const times = [...html.matchAll(/<time datetime="([^"]+)"/gi)].map((m) => m[1])
+    expect(times.length).toBeGreaterThan(1)
+    expect(new Set(times)).toEqual(new Set(['2026-12-19T11:59:00.000Z']))
+    // the absolute time (visitor's time zone) is never in the server HTML
+    expect(html).not.toMatch(/<time[^>]* title=/)
+  })
 })
+

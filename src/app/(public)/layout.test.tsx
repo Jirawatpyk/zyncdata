@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { JSX } from 'react'
-import PublicLayout from './layout'
+import PublicLayout, { viewport } from './layout'
 import Header from '@/components/layouts/Header'
 import Footer from '@/components/layouts/Footer'
 import { createMockLandingPageContent, createMockContactContent } from '@/lib/test-utils/mock-factories'
@@ -48,11 +48,21 @@ describe('PublicLayout', () => {
     })
   })
 
-  it('keeps the skip link first, then header, page, footer', async () => {
+  it('keeps the skip link first, then header, page, footer, then the portal', async () => {
     const { kids } = await renderLayout()
     expect(kids[0].type).toBe('a')
     expect(kids[0].props.href).toBe('#main-content')
-    expect(kids.map((k) => k.type)).toEqual(['a', Header, 'main', Footer])
+    expect(kids.map((k) => k.type)).toEqual(['a', Header, 'main', Footer, 'div'])
+  })
+
+  it('renders #dx-portal as the last child inside .dx (tooltips and popovers take its tokens)', async () => {
+    const { root, kids } = await renderLayout()
+    const portal = kids[kids.length - 1]
+    expect(root.props.className).toBe('dx')
+    expect(portal.type).toBe('div')
+    expect(portal.props.id).toBe('dx-portal')
+    expect(portal.props.className).toBeUndefined()
+    expect(portal.props.children).toBeUndefined()
   })
 
   it('fetches content and the user once each', async () => {
@@ -65,6 +75,7 @@ describe('PublicLayout', () => {
     const { header, footer } = await renderLayout()
     expect(header.props.isAuthenticated).toBe(false)
     expect(footer.props.showAdminLink).toBe(false)
+    expect(footer.props.signedIn).toBe(false)
     expect(footer.props.privacyUrl).toBe('https://dxt.example/privacy')
   })
 
@@ -79,5 +90,10 @@ describe('PublicLayout', () => {
     const { header, footer } = await renderLayout()
     expect(header.props.isAuthenticated).toBe(true)
     expect(footer.props.showAdminLink).toBe(expected)
+    expect(footer.props.signedIn).toBe(true)
+  })
+
+  it('exports the charcoal theme colour for the browser chrome (<meta name="theme-color">)', () => {
+    expect(viewport).toEqual({ themeColor: '#1b2329' })
   })
 })

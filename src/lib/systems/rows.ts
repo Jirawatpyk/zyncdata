@@ -28,6 +28,11 @@ export interface SystemsRow<S extends RowSystem> {
   soon: S[]
   /** Every system in the row */
   total: number
+  /**
+   * A business line with no system category (pillar.category null): it can hold no systems, so it
+   * renders with no systems slot and no empty state (its photo stands in that column)
+   */
+  businessLine: boolean
 }
 
 /** Card order within a row (comp ORDER): online, offline, unknown */
@@ -40,7 +45,14 @@ function splitRow<S extends RowSystem>(pillar: PillarItem | null, title: string,
     .map((s, i) => [s, i] as const)
     .sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]) // stable: display order within a status
     .map(([s]) => s)
-  return { pillar, title, cards, soon: systems.filter((s) => s.status === 'coming_soon'), total: systems.length }
+  return {
+    pillar,
+    title,
+    cards,
+    soon: systems.filter((s) => s.status === 'coming_soon'),
+    total: systems.length,
+    businessLine: pillar !== null && pillar.category === null,
+  }
 }
 
 /** Group systems (in display order) into pillar rows plus a catch-all row */
@@ -109,4 +121,16 @@ export function pillarLinkText(url: string, linkLabel: string, visit: string): s
   if (linkLabel.trim()) return linkLabel
   const domain = url.replace(/^https?:\/\/(www\.)?/i, '').replace(/[/?#].*$/, '')
   return fillTemplate(visit, { domain })
+}
+
+/**
+ * A row's showcase split (SHOWCASE-PLAN §3.1): the first card features only when its status is
+ * exactly 'online' (cards are online first, then display order, so it is the line's first online
+ * system as the admin orders them). Unknown (null) or offline never features. `rest` keeps the
+ * remaining cards in order.
+ */
+export function splitFeatured<S extends RowSystem>(cards: readonly S[]): { featured: S | null; rest: S[] } {
+  const first = cards[0]
+  if (first?.status === 'online') return { featured: first, rest: cards.slice(1) }
+  return { featured: null, rest: cards.slice() }
 }

@@ -7,7 +7,7 @@ import { hideSystemPillarLinks } from '@/lib/systems/pillar-links'
 import ClosingSection from './_components/ClosingSection'
 import Hero from './_components/Hero'
 import SystemsSection from './_components/SystemsSection'
-import { renderClock } from './_components/check-age'
+import { renderClock, snapCheckTimes } from './_components/check-age'
 
 export const revalidate = 60
 
@@ -20,7 +20,9 @@ export default async function Home() {
   // Signed in means sign-in is complete (MFA included): an aal1 session gets no system URLs.
   const [content, viewer] = await Promise.all([getLandingPageContent(), getLandingViewer()])
   const isAuthenticated = !!viewer
-  const systems = await getLandingSystems({ isAuthenticated })
+  // One health-check run reads as one time everywhere (hero legend, hub, cards): every check within
+  // 5 minutes of the newest is snapped to it, once, here
+  const systems = snapCheckTimes(await getLandingSystems({ isAuthenticated }))
   // Signed out: a pillar link that points at a system's own address is dropped here, on the
   // server, so neither it nor the raw system URLs reach the HTML or the RSC payload
   const pillars = isAuthenticated
@@ -34,9 +36,6 @@ export default async function Home() {
         <Hero
           hero={content.hero}
           systems={content.systems}
-          contact={content.contact}
-          contactEmail={content.footer.contactEmail}
-          colorScheme={content.theme.colorScheme}
           landingSystems={systems}
           isAuthenticated={isAuthenticated}
           renderedAt={renderedAt}
@@ -47,7 +46,6 @@ export default async function Home() {
           landingSystems={systems}
           isAuthenticated={isAuthenticated}
           signInLabel={content.footer.nav.signIn}
-          colorScheme={content.theme.colorScheme}
           renderedAt={renderedAt}
         />
         <ClosingSection contact={content.contact} contactEmail={content.footer.contactEmail} />

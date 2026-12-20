@@ -1,6 +1,19 @@
 import Link from 'next/link'
 import type { FooterContent } from '@/lib/validations/content'
+import { Button } from '@/components/ui/button'
+import { dxButton } from '@/app/(public)/_components/dx-button'
+import { SYSTEMS_SECTION_ID } from '@/app/(public)/_components/landing-ids'
 import DxtWordmark from './DxtWordmark'
+
+/**
+ * The auth pill: shadcn Button (dxInverse, asChild around the link), white on the charcoal. Tighter
+ * on phones so the nav fits at 320 (15px text below 380). Signed out it goes to the sign-in page;
+ * signed in it is "Your systems", to the Systems section (#systems), where the cards open them.
+ */
+const AUTH_PILL = dxButton({
+  variant: 'dxInverse',
+  className: 'prs ml-0.5 px-2.5 text-[15px] min-[380px]:text-base min-[420px]:px-3 sm:ml-2 sm:px-6',
+})
 
 export interface HeaderProps {
   isAuthenticated: boolean
@@ -63,13 +76,15 @@ export default function Header({ isAuthenticated, copy }: HeaderProps) {
             <span className="nl">{copy.nav.contact}</span>
           </a>
           {isAuthenticated ? (
-            <a className="sib prs" href="#your-systems">
-              {copy.nav.mySystems}
-            </a>
+            <Button asChild className={AUTH_PILL}>
+              <a href={`#${SYSTEMS_SECTION_ID}`}>{copy.nav.mySystems}</a>
+            </Button>
           ) : (
-            <Link className="sib prs" href="/auth/login" prefetch={false}>
-              {copy.nav.signIn}
-            </Link>
+            <Button asChild className={AUTH_PILL}>
+              <Link href="/auth/login" prefetch={false}>
+                {copy.nav.signIn}
+              </Link>
+            </Button>
           )}
         </nav>
       </div>

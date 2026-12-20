@@ -39,23 +39,48 @@ const HEADLINE_FIELDS: Field[] = [
   },
 ]
 
+// legend.total is retired from the page (the line leads with the online count); its value stays
+// in the stored row, with no input here
 const LEGEND_FIELDS: Field[] = [
-  { name: 'legend.total', label: 'System total', template: D.legend.total },
   { name: 'legend.lastCheck', label: 'Last check', template: D.legend.lastCheck },
+  {
+    name: 'legend.stale',
+    label: 'Last check, when out of date',
+    template: D.legend.stale,
+    hint: 'Replaces the last check once the newest check is more than 12 hours old.',
+  },
   { name: 'legend.liveNone', label: 'Message when no system is live' },
 ]
 
-const ARC_FIELDS: Field[] = [
-  { name: 'arc.label', label: 'Arc label', multiline: true },
-  { name: 'arc.focusText', label: 'Focused system', template: D.arc.focusText, multiline: true },
+const HUB_FIELDS: Field[] = [
+  {
+    name: 'hub.more',
+    label: 'More systems',
+    template: D.hub.more,
+    hint: 'Shown in the last place of the hub when more systems exist than fit. It links to the Systems list.',
+  },
 ]
 
-const MINE_FIELDS: Field[] = [
-  { name: 'mine.heading', label: 'Heading' },
-  { name: 'mine.all', label: 'Link to all systems' },
-  { name: 'mine.empty', label: 'Message when no systems are linked' },
-  { name: 'mine.contactLead', label: 'Contact lead-in' },
-  { name: 'mine.contactLink', label: 'Contact link text' },
+const HUB_SR_FIELDS: Field[] = [
+  { name: 'arc.label', label: 'Hub label', multiline: true },
+  { name: 'arc.focusText', label: 'Focused system', template: D.arc.focusText, multiline: true },
+  { name: 'hub.moreAria', label: 'More systems', template: D.hub.moreAria, multiline: true },
+]
+
+// The hero's two actions (one primary, one secondary). hero.mine.* is retired from the page (the
+// signed-in panel left the hero): its stored values stay in the row, with no inputs here
+const ACTION_FIELDS: Field[] = [
+  {
+    name: 'actions.signIn',
+    label: 'Sign in',
+    hint: 'Shown to visitors who are not signed in; goes to the sign-in page.',
+  },
+  {
+    name: 'actions.mySystems',
+    label: 'Your systems',
+    hint: 'Shown to signed-in visitors; goes to the Systems list.',
+  },
+  { name: 'actions.talk', label: 'Talk to DxT', hint: 'Goes to the contact form.' },
 ]
 
 /** The form's starting values: a description saved as rich text (older rows) opens as its text */
@@ -178,15 +203,22 @@ export default function HeroEditor({ open, onOpenChange, content }: HeroEditorPr
               collapsible
             />
             <CopyFieldset
-              legend="Signed-in panel"
-              description="Shown instead of the contact form to people who are signed in."
-              fields={MINE_FIELDS}
+              legend="Hero buttons"
+              description="The two buttons under the status line."
+              fields={ACTION_FIELDS}
               testIdPrefix="hero"
               collapsible
             />
             <CopyFieldset
-              legend="System arc (screen readers)"
-              fields={ARC_FIELDS}
+              legend="System hub"
+              description="The logos of the systems around the DxT core."
+              fields={HUB_FIELDS}
+              testIdPrefix="hero"
+              collapsible
+            />
+            <CopyFieldset
+              legend="System hub (screen readers)"
+              fields={HUB_SR_FIELDS}
               testIdPrefix="hero"
               collapsible
             />
