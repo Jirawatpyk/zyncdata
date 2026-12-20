@@ -244,6 +244,12 @@ body:has(.dx) {
   font-size: 16px;
   caret-color: var(--btn);
 }
+/* Placeholders (CMS, empty by default): the body-muted ink, about 8.8:1 on the field (preflight's
+   50% currentColor is about 3.2:1) */
+.dx .fld::placeholder {
+  color: #3b4a52;
+  opacity: 1;
+}
 .dx .fld[aria-disabled='true'] {
   opacity: 0.6;
 }
@@ -274,6 +280,14 @@ body:has(.dx) {
   display: block;
   width: 66px;
   height: 26px;
+  /* The D and T strokes are currentColor: under forced colors (Windows High Contrast) they turn
+     CanvasText below, so the letters never vanish on a forced Canvas background */
+  color: #ffffff;
+}
+@media (forced-colors: active) {
+  .dx .wm {
+    color: CanvasText;
+  }
 }
 .dx .lnk {
   text-decoration: underline;

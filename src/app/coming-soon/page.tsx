@@ -28,7 +28,7 @@ export default async function ComingSoonPage(props: {
       </div>
 
       {/* Content */}
-      <div className="relative flex min-h-screen items-center justify-center px-4">
+      <main className="relative flex min-h-screen items-center justify-center px-4">
         <div className="w-full max-w-md motion-safe:animate-fade-up">
           {/* Glass card — gradient border wrapper (same as login) */}
           <div className="rounded-2xl bg-gradient-to-br from-dxt-primary/25 via-white/10 to-dxt-secondary/25 p-px shadow-xl shadow-dxt-primary/10">
@@ -91,7 +91,7 @@ export default async function ComingSoonPage(props: {
             </div>
           </div>
         </div>
-      </div>
+      </main>
     </div>
   )
 }
