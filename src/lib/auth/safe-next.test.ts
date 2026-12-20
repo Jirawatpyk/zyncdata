@@ -10,6 +10,10 @@ describe('safeNextPath', () => {
     '/%23sy-abc',
     '/coming-soon?system=SLS',
     '/a/b#frag',
+    // non-ASCII arrives percent-encoded: same-origin, and safe in a Location header
+    '/%C3%A9',
+    '/%E2%88%95%E2%88%95evil.com',
+    '/%EF%BC%8F%EF%BC%8Fevil.com',
   ])('accepts the same-origin path %j and returns it unchanged', (input) => {
     expect(safeNextPath(input)).toBe(input)
   })
@@ -53,6 +57,11 @@ describe('safeNextPath', () => {
       ['/\u0000admin', 'NUL'],
       ['/\u007fadmin', 'DEL'],
       ['/\u2028/evil.com', 'a line separator'],
+      // raw non-ASCII (a Location header above U+00FF makes Node answer 500)
+      ['/\u2215\u2215evil.com', 'division slashes (U+2215)'],
+      ['/\uff0f\uff0fevil.com', 'fullwidth solidus (U+FF0F)'],
+      ['/\u00e9', 'a raw Latin-1 letter'],
+      ['/\u00a0admin', 'a no-break space'],
       // encoded variants
       ['/%2F/evil.com', 'encoded second slash'],
       ['%2F%2Fevil.com', 'encoded double slash'],

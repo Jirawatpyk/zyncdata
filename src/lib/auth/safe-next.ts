@@ -4,7 +4,9 @@
  * Only a same-origin relative path is accepted: it starts with a single '/', and neither it nor
  * any of its percent-decoded forms starts with '//' or '/\', holds a backslash, whitespace or a
  * control character, or resolves to another origin or (through dot segments) to a path starting
- * with '//'. Query strings and fragments are allowed ('/#sy-<id>' is how a signed-out system card
+ * with '//'. The value as given must be printable ASCII (non-ASCII characters arrive
+ * percent-encoded): it goes into a Location header as is, and Node rejects a header holding a
+ * character above U+00FF with a 500. Query strings and fragments are allowed ('/#sy-<id>' is how a signed-out system card
  * returns to its card).
  *
  * Isomorphic on purpose (no 'server-only'): LoginForm reads it too, but the server checks
@@ -18,6 +20,8 @@ const MAX_LENGTH = 2048
 /** Percent-decoding rounds checked; a value still changing after this many is rejected */
 const MAX_DECODES = 3
 const UNSAFE_CHARS = /[\s\u0000-\u001f\u007f-\u009f\\]/
+/** Anything outside printable ASCII ('!'..'~') in the raw value */
+const NOT_PRINTABLE_ASCII = /[^\x21-\x7e]/
 const PROBE_ORIGIN = 'http://next.invalid'
 
 function isSafeForm(value: string): boolean {
@@ -39,6 +43,7 @@ function isSafeForm(value: string): boolean {
  */
 export function safeNextPath(input: unknown): string | null {
   if (typeof input !== 'string' || input.length === 0 || input.length > MAX_LENGTH) return null
+  if (NOT_PRINTABLE_ASCII.test(input)) return null
   let value = input
   for (let round = 0; ; round++) {
     if (!isSafeForm(value)) return null
