@@ -10,16 +10,12 @@ import Hero, { type HeroProps } from './Hero'
 
 vi.mock('@/lib/actions/contact', () => ({ submitContactAction: vi.fn() }))
 
-// Capture what the arc island receives (and still render its children)
-const arcProps: Record<string, unknown>[] = []
-vi.mock('./HeroArc', () => ({
-  default: (props: { children: React.ReactNode } & Record<string, unknown>) => {
-    arcProps.push(props)
-    return (
-      <section id="top" aria-labelledby="hero-title">
-        {props.children}
-      </section>
-    )
+// Capture what the hub receives (its own tests cover its markup and islands)
+const hubProps: Record<string, unknown>[] = []
+vi.mock('./HeroHub', () => ({
+  default: (props: Record<string, unknown>) => {
+    hubProps.push(props)
+    return <div role="toolbar" aria-label="hub" />
   },
 }))
 
@@ -85,7 +81,6 @@ function renderHero(over: Partial<HeroProps> = {}) {
       hero={hero}
       systems={systemsCopy}
       contact={contact}
-      colorScheme="dxt-default"
       landingSystems={base}
       isAuthenticated={false}
       renderedAt={NOW}
@@ -95,7 +90,7 @@ function renderHero(over: Partial<HeroProps> = {}) {
 }
 
 beforeEach(() => {
-  arcProps.length = 0
+  hubProps.length = 0
 })
 
 describe('Hero', () => {
@@ -130,10 +125,53 @@ describe('Hero', () => {
     expect(img.hidden).toBe(true)
   })
 
-  it('legend: total, counts with marks, and the last check time', () => {
+  it('the hero section: H1-named #top, text, then the hub, then the form', () => {
+    const { container } = renderHero()
+    const top = container.querySelector('section#top')!
+    expect(top).toHaveAttribute('aria-labelledby', 'hero-title')
+    expect(top).toHaveClass('htop')
+    expect(top).not.toHaveClass('h0')
+    const kids = Array.from(top.querySelector('.hin')!.children).map((c) => c.className)
+    expect(kids).toEqual(['htext', 'hhub', 'hact'])
+  })
+
+  it('the background photo sits first in #top, behind the content, signed out, signed in and with no systems', () => {
+    for (const over of [{}, { isAuthenticated: true, landingSystems: signedIn }, { landingSystems: [] }]) {
+      const { container, unmount } = renderHero(over)
+      const top = container.querySelector('section#top')!
+      expect(top.firstElementChild).toHaveClass('hph')
+      expect(top.querySelectorAll('.hph img')).toHaveLength(1)
+      expect(top.querySelector('.hph img')).toHaveAttribute('fetchpriority', 'high')
+      unmount()
+    }
+  })
+
+  it('no systems: no hub at all, one centred column (.h0)', () => {
+    const { container } = renderHero({ landingSystems: [] })
+    expect(container.querySelector('section#top')).toHaveClass('h0')
+    expect(container.querySelector('.hhub')).toBeNull()
+    expect(container.querySelector('[role=toolbar]')).toBeNull()
+    expect(hubProps).toHaveLength(0)
+  })
+
+  it('signed in: the section is marked .h-in (CSS hides the hub below 1024)', () => {
+    const { container } = renderHero({ landingSystems: signedIn, isAuthenticated: true })
+    expect(container.querySelector('section#top')).toHaveClass('h-in')
+    expect(container.querySelector('.hhub')).not.toBeNull()
+  })
+
+  it('legend: online leads (no total, no colon), the other counts are quiet, then the last check time', () => {
     const { container } = renderHero()
     const legend = container.querySelector('.hleg')!
-    expect(legend).toHaveTextContent('4 systems:')
+    expect(legend).not.toHaveTextContent('4 systems')
+    expect(legend.textContent).not.toContain(':')
+    expect(legend.textContent!.startsWith('2 online')).toBe(true)
+    expect(legend.querySelector('.lg-lead')).toHaveTextContent('2 online')
+    expect(Array.from(legend.querySelectorAll('.lg-q')).map((g) => g.textContent)).toEqual([
+      '1 offline, ',
+      '1 coming soon. ',
+      'last check 1 min ago',
+    ])
     expect(legend).toHaveTextContent('2 online')
     expect(legend).toHaveTextContent('1 offline')
     expect(legend).toHaveTextContent('1 coming soon')
@@ -157,14 +195,19 @@ describe('Hero', () => {
     for (const url of Object.values(URLS)) expect(container.innerHTML).not.toContain(url)
   })
 
-  it('the arc island gets only id, name, status, description and check time: no url, no logo', () => {
-    renderHero({ landingSystems: signedIn, isAuthenticated: true })
-    const props = arcProps[0] as { systems: Record<string, unknown>[] }
-    expect(props.systems).toHaveLength(4)
-    for (const s of props.systems) expect(Object.keys(s).sort()).toEqual(['description', 'id', 'lastCheckedAt', 'name', 'status'])
-    const data = { ...(props as Record<string, unknown>), children: null }
-    expect(JSON.stringify(data)).not.toContain('example.com')
-    expect(JSON.stringify(data)).not.toContain('/logos/')
+  it('the hub gets only id, name, status, description, check time and logo: never a url, signed in or out', () => {
+    const ALLOWED = ['description', 'id', 'lastCheckedAt', 'logo', 'name', 'status']
+    for (const isAuthenticated of [true, false]) {
+      hubProps.length = 0
+      renderHero({ landingSystems: isAuthenticated ? signedIn : base, isAuthenticated })
+      const props = hubProps[0] as { systems: Record<string, unknown>[]; copy: Record<string, unknown> }
+      expect(props.systems).toHaveLength(4)
+      for (const s of props.systems) expect(Object.keys(s).every((k) => ALLOWED.includes(k))).toBe(true)
+      expect(props.systems[0].logo).toBe('/logos/tinedy.svg')
+      expect(JSON.stringify(props)).not.toContain('example.com')
+      // CMS copy: the toolbar name, node description, the "+N" text and name, and the status words
+      expect(props.copy).toMatchObject({ label: hero.arc.label, focusText: hero.arc.focusText, more: hero.hub.more, moreAria: hero.hub.moreAria })
+    }
   })
 
   it('signed in: #your-systems has one pill per system with a URL, openable ones first; online opens in a new tab with status in its name', () => {
@@ -181,18 +224,21 @@ describe('Hero', () => {
       expect(a).toHaveAttribute('rel', 'noopener noreferrer')
       expect(a).toHaveTextContent('(opens in a new tab)')
     }
-    // the name carries the status word; the live status line (with its check time) describes it
+    // the name carries the status word; the pill shows the word only (the legend has the check time)
     expect(links[0]).toHaveAccessibleName('TINEDY, Online. Open: Task and calendar management (opens in a new tab)')
-    expect(links[0]).toHaveAccessibleDescription('Online · checked 1 min ago')
+    expect(links[0]).toHaveAccessibleDescription('Online')
+    expect(panel).not.toHaveTextContent('checked')
     // offline and coming soon: the offline system stays (inert, last); coming soon has no URL
     const items = within(list).getAllByRole('listitem')
     expect(items).toHaveLength(3)
     expect(panel).not.toHaveTextContent('SLS')
-    // logo with an initial tile fallback; no logo: the tile
-    expect(items[0].querySelector('img.lg')).toHaveAttribute('src', '/logos/tinedy.svg')
-    expect(items[0].querySelector('.lg-tile')).toHaveTextContent('T')
+    // the cards' LogoFrame: logo with the monogram behind it; no logo: the monogram
+    expect(items[0].querySelector('.lf > img.lf-img[data-logo]')).toHaveAttribute('src', '/logos/tinedy.svg')
+    expect(items[0].querySelector('.lf > .lf-mono')).toHaveTextContent('T')
     expect(items[1].querySelector('img')).toBeNull()
-    expect(items[1].querySelector('.lg-tile')).toHaveTextContent('E')
+    expect(items[1].querySelector('.lf > .lf-mono')).toHaveTextContent('E')
+    expect(items[2].querySelector('.lf > .lf-mono')).toHaveTextContent('Q')
+    expect(panel.querySelector('.lf [style]')).toBeNull()
   })
 
   it('signed in: an offline system is a flat, inert pill named by its status (red diamond, no link, no arrow)', () => {
@@ -204,7 +250,7 @@ describe('Hero', () => {
     expect(off.querySelector('.pa')).toBeNull()
     const group = within(off).getByRole('group')
     expect(group).toHaveClass('pills', 'pstill')
-    expect(group).toHaveAccessibleName('QERP Offline · checked 10 min ago')
+    expect(group).toHaveAccessibleName('QERP Offline')
     expect(off.querySelector('.pst')).toHaveClass('pst-off')
     expect(off.querySelector('.pdot')).toHaveClass('d-off')
     // never the URL

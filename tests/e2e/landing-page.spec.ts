@@ -64,15 +64,16 @@ test.describe('Landing Page', () => {
     const chip = page.locator('#systems').getByRole('button', { name: 'SLS, Coming soon' })
     await chip.scrollIntoViewIfNeeded()
     await expect(chip).toHaveAttribute('data-on', 'false')
-    const pipe = chip.locator('xpath=ancestor::div[contains(@class,"pipe")]')
+    // the panel is a Popover portalled into #dx-portal (one open at a time)
+    const tip = page.locator('#dx-portal .ctip')
 
     // mouse hover opens it (a click on a hovered chip closes it again, as in the comp)
     await chip.hover()
     await expect(chip).toHaveAttribute('data-on', 'true')
-    await expect(pipe.locator('.ctip')).toHaveText('Speech & Language Services for enterprise communication')
+    await expect(tip).toHaveText('Speech & Language Services for enterprise communication')
     await page.keyboard.press('Escape')
     await expect(chip).toHaveAttribute('data-on', 'false')
-    await expect(pipe.locator('.ctip')).toHaveCount(0)
+    await expect(tip).toHaveCount(0)
 
     // a tap (click without hover) pins it
     await page.mouse.move(0, 0)

@@ -1,9 +1,8 @@
 'use client'
 
 import { useEffect } from 'react'
-import { arcLayout } from './arc-geometry'
-import { HERO_SECTION_ID, SYSTEMS_SECTION_ID } from './landing-ids'
-import { EASE_OUT, prefersReducedMotion } from './motion'
+import { SYSTEMS_SECTION_ID } from './landing-ids'
+import { EASE_OUT, onReducedMotionChange, reducedMotionNow } from './motion'
 
 /** A row armed for its reveal: its columns wait hidden (landing.css `.rv0 > div`) */
 const ARMED = 'rv0'
@@ -33,22 +32,18 @@ function rise(el: Element | null | undefined, y: number, duration: number, delay
  * - arms (hides) the rows that start below the fold and reveals each once as it enters view
  *   (its top 10% above the viewport's bottom edge):
  *   the pillar column, then the live cards, then the pipeline chips (35ms apart, 300ms cap).
- *   Never replays; focus entering an armed row (keyboard, or the arc's node -> card flight)
- *   reveals it at once; if IntersectionObserver never reports, everything shows after 1.5s;
- * - hides the legs' end caps when the hero is shorter than the arch (its legs never reach the
- *   section).
+ *   Never replays; focus entering an armed row (keyboard, or a hub node sending focus to its
+ *   card) reveals it at once; if IntersectionObserver never reports, everything shows after 1.5s.
  */
 export default function ScrollMotion() {
   useEffect(() => {
     const s = document.getElementById(SYSTEMS_SECTION_ID)
     if (!s) return
-    const hero = document.getElementById(HERO_SECTION_ID)
     const all = (q: string, e: ParentNode = s) => Array.from(e.querySelectorAll<HTMLElement>(q))
     const rails = all('.rail')
     const heads = all('.rh')
     const nodes = all('.rn')
-    const reduced = () => prefersReducedMotion() || !!s.closest('.rm')
-    const mq = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null
+    const reduced = (now = reducedMotionNow()) => now || !!s.closest('.rm')
     const hasIO = typeof IntersectionObserver !== 'undefined'
 
     // ── Rows: armed once, revealed once ──────────────────────────────────
@@ -86,16 +81,19 @@ export default function ScrollMotion() {
     let near = false
     let frame = 0
     let tops: number[] = []
+    /** Where the rail starts in the section (landing.css --rt): progress 0 is the line there */
+    let railTop = 0
     const measure = () => {
       const t = s.getBoundingClientRect().top
       tops = nodes.map((n) => n.getBoundingClientRect().top - t)
+      railTop = rails[0]?.offsetTop ?? 0
     }
     const railJs = () => {
       frame = 0
       if (!s.classList.contains('rj')) return
       const r = s.getBoundingClientRect()
       const k = window.innerHeight * 0.65
-      const v = Math.max(0, Math.min(1, (k - r.top) / (r.height || 1)))
+      const v = Math.max(0, Math.min(1, (k - r.top - railTop) / (r.height - railTop || 1)))
       rails.forEach((e) => (e.style.transform = `scaleY(${v.toFixed(4)})`))
       heads.forEach((e) => (e.style.transform = `translateY(${((v - 1) * 100).toFixed(2)}%)`))
       nodes.forEach((e, i) => e.classList.toggle('off', r.top + (tops[i] ?? 0) > k))
@@ -103,8 +101,9 @@ export default function ScrollMotion() {
     const onScroll = () => {
       if (!frame && near && s.classList.contains('rj')) frame = requestAnimationFrame(railJs)
     }
-    const mode = () => {
-      const rd = reduced()
+    /** `rmNow`: the reduced-motion preference when it has just changed (else read live) */
+    const mode = (rmNow?: boolean) => {
+      const rd = reduced(rmNow)
       const css = !rd && typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('animation-timeline: view()')
       s.classList.toggle('rl', css)
       s.classList.toggle('rj', !rd && !css)
@@ -115,15 +114,7 @@ export default function ScrollMotion() {
       } else onScroll()
     }
 
-    // The legs reach the section only when the hero is at least as tall as the arch's centre line
-    const stub = () => {
-      if (!hero) return
-      const h = hero.offsetHeight
-      const L = arcLayout({ width: hero.clientWidth, height: h, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight }, [])
-      s.classList.toggle('nostub', !L.phone && h < L.cy)
-    }
     const onResize = () => {
-      stub()
       measure()
       onScroll()
     }
@@ -141,8 +132,6 @@ export default function ScrollMotion() {
     else near = true
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null
     ro?.observe(s)
-    if (hero) ro?.observe(hero)
-    stub()
     measure()
     mode()
 
@@ -176,7 +165,8 @@ export default function ScrollMotion() {
     window.addEventListener('scroll', onScroll, { passive: true })
     window.addEventListener('resize', onScroll)
     s.addEventListener('focusin', onFocus)
-    mq?.addEventListener?.('change', mode)
+    // The visitor switches reduced motion on (or off) mid-session
+    const offReduced = onReducedMotionChange(mode)
     return () => {
       clearTimeout(fallback)
       cancelAnimationFrame(frame)
@@ -186,10 +176,10 @@ export default function ScrollMotion() {
       window.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', onScroll)
       s.removeEventListener('focusin', onFocus)
-      mq?.removeEventListener?.('change', mode)
+      offReduced()
       // Back to the finished, static look (a remount arms afresh)
       showAll()
-      s.classList.remove('rl', 'rj', 'nostub')
+      s.classList.remove('rl', 'rj')
       rails.concat(heads).forEach((e) => (e.style.transform = ''))
       nodes.forEach((e) => e.classList.remove('off'))
     }

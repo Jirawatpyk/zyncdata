@@ -49,6 +49,13 @@ describe('groupSystemRows', () => {
     expect(rows.reduce((n, r) => n + r.total, 0)).toBe(systems.length)
   })
 
+  it('only a pillar with category null is a business-line row (no systems slot)', () => {
+    const rows = groupSystemRows(pillars, systems, 'Other')
+    expect(rows.map((r) => r.businessLine)).toEqual([false, false, true, false])
+    // a categorised pillar with no systems is still a systems row (it gets the empty slot)
+    expect(groupSystemRows(pillars, [], 'Other').map((r) => r.businessLine)).toEqual([false, false, true])
+  })
+
   it('no catch-all row when nothing is left over', () => {
     const rows = groupSystemRows(pillars, systems.slice(0, 6), 'Other')
     expect(rows.map((r) => r.title)).toEqual(['Platform', 'Solutions', 'AI'])

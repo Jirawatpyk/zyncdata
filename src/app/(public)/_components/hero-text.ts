@@ -48,7 +48,8 @@ export function heroWords(statement: string): HeroWord[] {
 export type LegendMark = 'online' | 'offline' | 'unknown' | 'soon'
 
 export type LegendItem =
-  | { kind: 'text'; text: string; mark: LegendMark | null; sep: string }
+  /** A status count with its mark; `lead` is the online count (full weight), the rest is quiet */
+  | { kind: 'text'; text: string; mark: LegendMark | null; sep: string; lead: boolean }
   /** The last check time: refreshed on the client (CheckAge); `text` is the server's rendering */
   | { kind: 'lastCheck'; text: string; template: string; at: string; narrow: boolean }
 
@@ -60,34 +61,28 @@ const ORDER: { status: ShownStatus; mark: LegendMark }[] = [
 ]
 
 /**
- * The hero status line, which is also the arc's legend: total, then each state present with a
- * mark drawn like its node, then the last check time. With no systems it says so (legend.liveNone).
- * `lastCheckText` is the filled lastCheck line (null without a check time).
+ * The hero status line, which is also the hub's legend: the online count leads at full weight,
+ * then each other state present (offline, status unknown, coming soon), quiet, each with a mark
+ * drawn like its node, then the last check time. With none online no group leads, so offline never
+ * leads loudly. No total (hero.legend.total is retired). With no systems it says so (legend.liveNone).
+ * `lastCheck` is the filled lastCheck line (null without a check time).
  */
 export function heroLegend(
   statuses: readonly ShownStatus[],
   copy: { legend: HeroContent['legend']; status: SystemsContent['status'] },
   lastCheck: { at: string; text: string } | null,
 ): LegendItem[] {
-  const N = statuses.length
-  if (N === 0) return [{ kind: 'text', text: copy.legend.liveNone, mark: null, sep: '' }]
+  if (statuses.length === 0) return [{ kind: 'text', text: copy.legend.liveNone, mark: null, sep: '', lead: false }]
   const groups = ORDER.map((g) => ({ ...g, n: statuses.filter((s) => s === g.status).length })).filter((g) => g.n > 0)
-  const items: LegendItem[] = [
-    {
+  const items: LegendItem[] = groups.map(
+    (g, i): LegendItem => ({
       kind: 'text',
-      text: fillTemplate(copy.legend.total, { total: N, systems: N === 1 ? copy.status.one : copy.status.many }),
-      mark: null,
-      sep: '',
-    },
-    ...groups.map(
-      (g, i): LegendItem => ({
-        kind: 'text',
-        text: fillTemplate(copy.status.count[g.mark], { n: g.n }),
-        mark: g.mark,
-        sep: i < groups.length - 1 ? ', ' : '. ',
-      }),
-    ),
-  ]
+      text: fillTemplate(copy.status.count[g.mark], { n: g.n }),
+      mark: g.mark,
+      sep: i < groups.length - 1 ? ', ' : '. ',
+      lead: g.mark === 'online',
+    }),
+  )
   if (lastCheck) items.push({ kind: 'lastCheck', text: lastCheck.text, template: copy.legend.lastCheck, at: lastCheck.at, narrow: false })
   // A legend too long for one line at 640-799 (about 6.8px a character, 20px a mark, 18px gaps)
   // wraps there: drop the rule so it never leads line 2

@@ -45,6 +45,37 @@ export function latestCheck(systems: readonly { status: string | null; lastCheck
   return best
 }
 
+/** Checks within this window of the newest one belong to the same health-check run */
+export const BATCH_WINDOW_MS = 5 * 60_000
+/** After this long without a check, the shown status is the last known one, not live */
+export const STALE_AFTER_MS = 12 * 60 * 60_000
+
+/**
+ * One health-check run checks every system within seconds, so their ages would differ by a minute
+ * at a boundary ("3 hr" on one card, "4 hr" on the next). A check within 5 minutes of the newest
+ * one (`latest`) reads as the newest; any other check keeps its own time. Returns a normalised ISO
+ * string (valid for <time dateTime>), or the input unchanged when it is not a valid time.
+ */
+export function batchTime(at: string, latest: string | null): string {
+  const t = Date.parse(at)
+  if (!Number.isFinite(t)) return at
+  const l = latest ? Date.parse(latest) : NaN
+  return new Date(Number.isFinite(l) && Math.abs(t - l) <= BATCH_WINDOW_MS ? l : t).toISOString()
+}
+
+/** Every system's check time snapped to its run (batchTime against the newest check) */
+export function snapCheckTimes<T extends { status: string | null; lastCheckedAt: string | null }>(systems: readonly T[]): T[] {
+  const latest = latestCheck(systems)
+  return systems.map((s) => (s.lastCheckedAt ? { ...s, lastCheckedAt: batchTime(s.lastCheckedAt, latest) } : s))
+}
+
+/** True when the newest check is more than 12 hours before `now` (no check time: not stale) */
+export function isStale(latestIso: string | null | undefined, now: number): boolean {
+  if (!latestIso) return false
+  const at = Date.parse(latestIso)
+  return Number.isFinite(at) && now - at > STALE_AFTER_MS
+}
+
 /**
  * The clock a server render reads once and hands to its client islands (`renderedAt`), so their
  * first render shows the same check times as the HTML. Server Components render once per request.

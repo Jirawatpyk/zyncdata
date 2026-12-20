@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { pillarsContentSchema, systemsContentSchema } from '@/lib/validations/content'
 import type { LandingSystem } from '@/lib/systems/landing'
@@ -74,7 +74,6 @@ const props = (over: Partial<SystemsSectionProps> = {}): SystemsSectionProps => 
   landingSystems: base,
   isAuthenticated: false,
   signInLabel: 'Sign in',
-  colorScheme: 'dxt-default',
   renderedAt: NOW,
   ...over,
 })
@@ -123,11 +122,76 @@ describe('SystemsSection', () => {
     expect(rowOf('DxT AI & Data').querySelector('.rmeta')).toBeNull()
   })
 
-  it('a pillar with no systems shows pillars.emptyText and links to #contact', () => {
+  it('a business line without a category (null): no systems slot, no empty text, its photo as the banner, its link kept', () => {
+    const withLink = {
+      ...pillars,
+      items: pillars.items.map((p) => (p.category === null ? { ...p, url: 'https://ai.example.org/' } : p)),
+    }
+    renderSection({ pillars: withLink })
+    const row = rowOf('DxT AI & Data')
+    expect(row.querySelector('.rempty')).toBeNull()
+    expect(row.querySelector('.plist')).toBeNull()
+    expect(row).not.toHaveTextContent(pillars.emptyText)
+    const photo = row.querySelector('.rbody > .lph-banner')
+    expect(photo).toHaveAttribute('aria-hidden', 'true')
+    expect(photo).toHaveAttribute('data-line-photo', 'data')
+    expect(photo?.querySelector('img')).toHaveAttribute('alt', '')
+    expect(row.querySelector('.lph-tile')).toBeNull()
+    expect(within(row).getByRole('link', { name: /ai\.example\.org/ })).toHaveAttribute('href', 'https://ai.example.org/')
+    // only the null-category line gets the banner
+    expect(document.querySelectorAll('.lph-banner')).toHaveLength(1)
+  })
+
+  it('lines with systems show their photo as a tile, last in the text column (inside the row reveal)', () => {
     renderSection()
-    const empty = rowOf('DxT AI & Data').querySelector('.rempty')!
+    for (const [title, photo] of [
+      ['DxT Smart Platform', 'platform'],
+      ['DxT Solutions', 'solutions'],
+    ]) {
+      const tile = rowOf(title).querySelector('.lph-tile')!
+      expect(tile).toHaveAttribute('data-line-photo', photo)
+      expect(tile.parentElement).toHaveClass('rcol')
+      expect(tile.parentElement?.lastElementChild).toBe(tile)
+      expect(tile.querySelector('img')).toHaveAttribute('loading', 'lazy')
+    }
+    // the photo sits inside the row's columns: the row still has exactly two column divs
+    expect(rowOf('DxT Smart Platform').querySelectorAll(':scope > div')).toHaveLength(2)
+  })
+
+  it('an icon with no photo (gamepad) and the catch-all row show no photo and no placeholder', () => {
+    const items = pillars.items.map((p) => (p.category === null ? { ...p, icon: 'gamepad' } : p))
+    renderSection({ pillars: { ...pillars, items } })
+    expect(rowOf('DxT Game').querySelector('.lph')).toBeNull()
+    expect(rowOf('DxT AI & Data').querySelector('.lph')).toBeNull()
+    expect(document.querySelectorAll('.lph')).toHaveLength(2)
+  })
+
+  it('a business line with no photo and no systems spans the row (row-solo): no empty systems column', () => {
+    const items = pillars.items.map((p) => (p.category === null ? { ...p, icon: 'gamepad' } : p))
+    renderSection({ pillars: { ...pillars, items } })
+    const row = rowOf('DxT AI & Data')
+    expect(row).toHaveClass('row', 'row-solo')
+    expect(row.querySelector('.rbody')).toBeNull()
+    // only its text column (the row reveal's `col`), still complete
+    expect(row.querySelectorAll(':scope > div')).toHaveLength(1)
+    expect(row.querySelector('.rcol')).toHaveTextContent('Data services.')
+    // a business line with a photo keeps its two columns; rows with systems are never solo
+    expect(document.querySelectorAll('.row-solo')).toHaveLength(1)
+    expect(rowOf('DxT Game')).not.toHaveClass('row-solo')
+  })
+
+  it('a categorised business line with no systems: a card-shaped slot in the card grid, with emptyText and a link to #contact', () => {
+    const noGame = base.filter((x) => x.category !== 'dxt_game')
+    renderSection({ landingSystems: noGame })
+    const row = rowOf('DxT Game')
+    const empty = row.querySelector('.rempty')!
+    // in the card grid, so it is exactly one card wide
+    expect(empty.parentElement).toHaveClass('plist')
+    expect(empty.parentElement?.parentElement).toHaveClass('rbody')
     expect(empty).toHaveTextContent(pillars.emptyText)
     expect(within(empty as HTMLElement).getByRole('link', { name: pillars.emptyLink })).toHaveAttribute('href', '#contact')
+    expect(row.querySelector('.lph')).toBeNull()
+    expect(document.querySelectorAll('.rempty')).toHaveLength(1)
   })
 
   it('no systems at all: one section-level empty state, no per-row empty notes, no sign-in note', () => {
@@ -184,24 +248,45 @@ describe('SystemsSection', () => {
     const card = screen.getByRole('group', { name: /QERP/ })
     expect(card).toHaveAccessibleName('QERP Offline · checked 10 min ago')
     expect(card.closest('a')).toBeNull()
+    // focusable for the hub's node-to-card jump, named by aria-labelledby (no aria-label)
+    expect(card).toHaveAttribute('tabindex', '-1')
+    expect(card).toHaveAttribute('aria-labelledby', `sy-${ID(3)}-n sy-${ID(3)}-st`)
+    expect(card).not.toHaveAttribute('aria-label')
+    expect(card).toHaveClass('ps')
+    expect(card.querySelector('.pdot.d-off')).not.toBeNull()
   })
 
-  it('logo with the initial tile behind it; no logo: the tile alone', () => {
+  it('logos sit in the one LogoFrame, the monogram behind; no logo: the monogram alone', () => {
     const { container } = renderSection()
     const tinedy = container.querySelector(`#sy-${ID(1)}`)!
-    expect(tinedy.querySelector('img[data-logo]')).toHaveAttribute('src', '/logos/tinedy.svg')
-    expect(tinedy.querySelector('img + .lg-tile')).toHaveTextContent('T')
+    expect(tinedy.querySelector('.lf > img.lf-img[data-logo]')).toHaveAttribute('src', '/logos/tinedy.svg')
+    expect(tinedy.querySelector('.lf > img + .lf-mono')).toHaveTextContent('T')
     const voca = container.querySelector(`#sy-${ID(4)}`)!
     expect(voca.querySelector('img')).toBeNull()
-    expect(voca.querySelector('.lg-tile')).toHaveTextContent('V')
+    expect(voca.querySelector('.lf > .lf-mono')).toHaveTextContent('V')
+    // offline cards use the same frame
+    expect(container.querySelector(`#sy-${ID(3)} .lf > .lf-mono`)).toHaveTextContent('Q')
+    // no per-category inline tile colours any more
+    expect(container.querySelector('.lf [style]')).toBeNull()
   })
 
-  it('gateway rail, server-rendered complete: two rails, tip lights and leg stubs, two nodes per row, nothing armed', () => {
+  it('a logo that fails to load falls back to the monogram (LogoFallback on #systems)', () => {
+    const { container } = renderSection()
+    const img = container.querySelector<HTMLImageElement>(`#sy-${ID(1)} img[data-logo]`)!
+    expect(img.hidden).toBe(false)
+    fireEvent.error(img)
+    expect(img.hidden).toBe(true)
+    // the CSS shows .lf-img[hidden] + .lf-mono; the monogram is the very next sibling
+    expect(img.nextElementSibling).toHaveClass('lf-mono')
+  })
+
+  it('gateway rail, server-rendered complete: two rails and tip lights (no leg stubs), two nodes per row, nothing armed', () => {
     const html = renderToStaticMarkup(<SystemsSection {...props()} />)
     const { container } = renderSection()
     const sys = container.querySelector('#systems')!
     for (const side of ['l', 'r']) {
-      for (const k of ['rail', 'rh', 'rstub']) {
+      expect(sys.querySelectorAll('.rstub')).toHaveLength(0)
+      for (const k of ['rail', 'rh']) {
         const el = sys.querySelectorAll(`:scope > .${k}.rs-${side}`)
         expect(el).toHaveLength(1)
         expect(el[0]).toHaveAttribute('aria-hidden', 'true')

@@ -1,14 +1,75 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
-import { arcStrokeWidth, isPhoneLayout, prefersReducedMotion, runLight } from './motion'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { act, renderHook } from '@testing-library/react'
+import { createRef } from 'react'
+import {
+  HL_MS,
+  HL_OUT_MS,
+  arcStrokeWidth,
+  clearHighlight,
+  highlight,
+  isPhoneLayout,
+  onReducedMotionChange,
+  reducedMotionNow,
+  useCalm,
+} from './motion'
+import { hasReducedMotionListener, prefersReducedMotion as motionReduced } from 'motion/react'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
 
 describe('motion helpers', () => {
-  it('prefersReducedMotion reads the media query', () => {
-    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(prefers-reduced-motion: reduce)' }))
-    expect(prefersReducedMotion()).toBe(true)
-    vi.stubGlobal('matchMedia', () => ({ matches: false }))
-    expect(prefersReducedMotion()).toBe(false)
+  /** A reduced-motion media query the test can flip, with Motion's state reset to read it */
+  function stubReducedQuery(initial: boolean) {
+    let reduce = initial
+    const listeners: (() => void)[] = []
+    const queries: string[] = []
+    vi.stubGlobal('matchMedia', (q: string) => {
+      queries.push(q)
+      return {
+        get matches() {
+          return reduce && q.includes('prefers-reduced-motion')
+        },
+        media: q,
+        addEventListener: (_: string, fn: () => void) => listeners.push(fn),
+        removeEventListener: (_: string, fn: () => void) => listeners.splice(listeners.indexOf(fn), 1),
+      }
+    })
+    hasReducedMotionListener.current = false
+    motionReduced.current = null
+    return {
+      queries,
+      listeners,
+      flip(next: boolean) {
+        reduce = next
+        listeners.slice().forEach((fn) => fn())
+      },
+    }
+  }
+
+  it("reducedMotionNow reads Motion's live state (the same as MotionConfig), switching mid-session", () => {
+    const q = stubReducedQuery(true)
+    expect(reducedMotionNow()).toBe(true)
+    // Motion's own query and listener: one source
+    expect(q.queries).toEqual(['(prefers-reduced-motion)'])
+    q.flip(false)
+    expect(motionReduced.current).toBe(false)
+    expect(reducedMotionNow()).toBe(false)
+  })
+
+  it('onReducedMotionChange: called with the new value after Motion has updated; unsubscribes', () => {
+    const q = stubReducedQuery(false)
+    const seen: [boolean, boolean][] = []
+    const off = onReducedMotionChange((reduced) => seen.push([reduced, reducedMotionNow()]))
+    // Motion's listener is installed first, so it updates before ours runs
+    expect(q.listeners).toHaveLength(2)
+    q.flip(true)
+    expect(seen).toEqual([[true, true]])
+    off()
+    expect(q.listeners).toHaveLength(1)
+    q.flip(false)
+    expect(seen).toHaveLength(1)
   })
 
   it('isPhoneLayout: narrow, or short below 1280', () => {
@@ -25,22 +86,132 @@ describe('motion helpers', () => {
     expect(arcStrokeWidth(1920, false)).toBe(30)
   })
 
-  it('runLight: a dash enters at a and leaves at L - a, fading in and out', () => {
-    const animate = vi.fn(() => ({}) as Animation)
-    const el = { animate } as unknown as Element
-    runLight(el, 1000, 300, 100, 1600, 0.08)
-    const [frames, timing] = animate.mock.calls[0] as unknown as [Keyframe[], KeyframeAnimationOptions]
-    expect(timing).toEqual({ duration: 1600, easing: 'cubic-bezier(.45,0,.3,1)' })
-    expect(frames.map((f) => f.offset)).toEqual([0, 0.08, 0.9, 1])
-    expect(frames.map((f) => f.opacity)).toEqual([0, 1, 1, 0])
-    expect(frames[0]).toMatchObject({ strokeDasharray: '300 1600', strokeDashoffset: '200.0' })
-    expect(frames[3]).toMatchObject({ strokeDashoffset: '-900.0' })
+})
+
+describe('highlight', () => {
+  beforeEach(() => vi.useFakeTimers())
+
+  it('adds .hl, fades it out with .hlo after HL_MS, then removes both', () => {
+    const el = document.createElement('div')
+    highlight(el)
+    expect(el.className).toBe('hl')
+    vi.advanceTimersByTime(HL_MS)
+    expect(el).toHaveClass('hl', 'hlo')
+    vi.advanceTimersByTime(HL_OUT_MS)
+    expect(el.className).toBe('')
   })
 
-  it('runLight does nothing without WAAPI or a length', () => {
-    expect(runLight({} as Element, 1000, 300, 0, 1600, 0.08)).toBeNull()
-    const animate = vi.fn()
-    expect(runLight({ animate } as unknown as Element, 0, 300, 0, 1600, 0.08)).toBeNull()
-    expect(animate).not.toHaveBeenCalled()
+  it('one highlight at a time: a new one clears the last; clearHighlight clears it now', () => {
+    const a = document.createElement('div')
+    const b = document.createElement('div')
+    highlight(a)
+    highlight(b)
+    expect(a.className).toBe('')
+    expect(b).toHaveClass('hl')
+    clearHighlight()
+    expect(b.className).toBe('')
+    vi.advanceTimersByTime(HL_MS + HL_OUT_MS)
+    expect(b.className).toBe('')
+  })
+})
+
+describe('useCalm', () => {
+  /** IntersectionObserver that reports every observed element as `visible` */
+  let visible = true
+  class FakeIO {
+    constructor(private cb: IntersectionObserverCallback) {}
+    observe(target: Element) {
+      this.cb([{ target, isIntersecting: visible, intersectionRatio: visible ? 1 : 0 } as IntersectionObserverEntry], this as unknown as IntersectionObserver)
+    }
+    unobserve() {}
+    disconnect() {}
+    takeRecords() {
+      return []
+    }
+  }
+
+  // Motion reads the reduced-motion media query once per page, so the "reduce" case has its own
+  // file (motion-reduced.test.ts); here it is always off
+  function stubReducedMotion(reduce: boolean) {
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: reduce && q.includes('prefers-reduced-motion'),
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+  }
+
+  let hiddenSpy: ReturnType<typeof vi.spyOn> | null = null
+  function setHidden(hidden: boolean) {
+    hiddenSpy?.mockRestore()
+    hiddenSpy = vi.spyOn(document, 'hidden', 'get').mockReturnValue(hidden)
+  }
+
+  /** Render the hook on an element inside a `.dx` root (with `.rm` when asked) */
+  function renderCalm({ rm = false, extra = false } = {}) {
+    const root = document.createElement('div')
+    root.className = rm ? 'dx rm' : 'dx'
+    const el = document.createElement('div')
+    root.appendChild(el)
+    document.body.appendChild(root)
+    const ref = createRef<HTMLDivElement>() as { current: HTMLDivElement | null }
+    ref.current = el
+    const hook = renderHook(({ x }) => useCalm(ref, x), { initialProps: { x: extra } })
+    // the .rm check runs after mount
+    act(() => {
+      vi.runOnlyPendingTimers()
+    })
+    return { ...hook, cleanup: () => root.remove() }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    visible = true
+    vi.stubGlobal('IntersectionObserver', FakeIO)
+    stubReducedMotion(false)
+    setHidden(false)
+  })
+  afterEach(() => {
+    hiddenSpy?.mockRestore()
+    hiddenSpy = null
+  })
+
+  it('false when in view, visible, motion allowed and nothing else holds it', () => {
+    const { result, cleanup } = renderCalm()
+    expect(result.current).toBe(false)
+    cleanup()
+  })
+
+  it('true inside a .rm (reduced motion) page', () => {
+    const { result, cleanup } = renderCalm({ rm: true })
+    expect(result.current).toBe(true)
+    cleanup()
+  })
+
+  it('true while the tab is hidden, and false again when it shows', () => {
+    setHidden(true)
+    const { result, cleanup } = renderCalm()
+    expect(result.current).toBe(true)
+    setHidden(false)
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(result.current).toBe(false)
+    cleanup()
+  })
+
+  it('true when the caller says so (extra: stale data, a hot node)', () => {
+    const { result, rerender, cleanup } = renderCalm({ extra: true })
+    expect(result.current).toBe(true)
+    rerender({ x: false })
+    expect(result.current).toBe(false)
+    cleanup()
+  })
+
+  it('true while the root is off screen', () => {
+    visible = false
+    const { result, cleanup } = renderCalm()
+    expect(result.current).toBe(true)
+    cleanup()
   })
 })

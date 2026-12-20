@@ -33,7 +33,13 @@ test.describe('Landing Page Status Indicators', () => {
     await expect(game.locator('.rmeta')).toHaveText(/systems?, all coming soon/)
   })
 
-  test('the hero legend totals the systems', async ({ page }) => {
-    await expect(page.locator('.hleg')).toContainText('systems:')
+  // Words, not exact counts: admin e2e specs create and delete systems in the same database
+  test('the hero legend counts each status, with no total', async ({ page }) => {
+    const leg = page.locator('.hleg')
+    await expect(leg).not.toContainText('systems:')
+    await expect(leg).toContainText(/\d+ status unknown/)
+    await expect(leg).toContainText(/\d+ coming soon/)
+    // none online in the seed, so no group leads
+    await expect(leg.locator('.lg-lead')).toHaveCount(0)
   })
 })

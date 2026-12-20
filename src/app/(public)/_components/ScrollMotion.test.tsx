@@ -1,13 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, act, cleanup } from '@testing-library/react'
 import { renderToString } from 'react-dom/server'
+import { hasReducedMotionListener, prefersReducedMotion as motionReduced } from 'motion/react'
 import ScrollMotion from './ScrollMotion'
 
 // ── jsdom stubs: matchMedia, IntersectionObserver, CSS.supports, WAAPI, layout ──
 
 let reduced = false
 let viewTimeline = true
-let mqListener: (() => void) | null = null
+/** Change listeners on the reduced-motion query: Motion's own first, then the island's */
+const mqListeners = new Set<() => void>()
 
 type IOEntry = Partial<IntersectionObserverEntry>
 class FakeIO {
@@ -42,17 +44,24 @@ const animated = () => animate.mock.contexts as Element[]
 beforeEach(() => {
   reduced = false
   viewTimeline = true
-  mqListener = null
+  mqListeners.clear()
+  // Motion's reduced-motion state is per page: start each test fresh (it re-reads this stub)
+  hasReducedMotionListener.current = false
+  motionReduced.current = null
   FakeIO.instances = []
   animate.mockClear()
   vi.stubGlobal('IntersectionObserver', FakeIO)
   vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: query.includes('reduce') ? reduced : false,
+    get matches() {
+      return query.includes('reduce') ? reduced : false
+    },
     media: query,
     addEventListener: (_: string, fn: () => void) => {
-      mqListener = fn
+      mqListeners.add(fn)
     },
-    removeEventListener() {},
+    removeEventListener: (_: string, fn: () => void) => {
+      mqListeners.delete(fn)
+    },
   }))
   vi.stubGlobal('CSS', { supports: (q: string) => (q.includes('animation-timeline') ? viewTimeline : true) })
   Object.defineProperty(Element.prototype, 'animate', { configurable: true, value: animate })
@@ -115,27 +124,23 @@ function Row({ id, top, chips = 3 }: { id: string; top: number; chips?: number }
 
 function Page({
   rm = false,
-  heroH = 900,
   chips = 3,
   motion = true,
   r2Top = 900,
 }: {
   rm?: boolean
-  heroH?: number
   chips?: number
   motion?: boolean
   r2Top?: number
 }) {
   return (
     <div className={rm ? 'dx rm' : 'dx'}>
-      <section id="top" data-h={heroH} />
+      <section id="top" />
       <section id="systems" className="sys" data-top={500} data-h={2000}>
         <span aria-hidden="true" className="rail rs-l" />
         <span aria-hidden="true" className="rh rs-l" />
-        <span aria-hidden="true" className="rstub rs-l" />
         <span aria-hidden="true" className="rail rs-r" />
         <span aria-hidden="true" className="rh rs-r" />
-        <span aria-hidden="true" className="rstub rs-r" />
         {motion && <ScrollMotion />}
         <div className="rows">
           <Row id="r1" top={400} />
@@ -218,7 +223,7 @@ describe('ScrollMotion', () => {
     expect(chipDelays[20] - chipDelays[0]).toBeCloseTo(300)
   })
 
-  it('focus entering an armed row reveals it at once (keyboard, or the arc node -> card flight)', () => {
+  it('focus entering an armed row reveals it at once (keyboard, or a hub node sending focus to its card)', () => {
     const { row, armed } = renderPage()
     act(() => row('r3').querySelector<HTMLButtonElement>('#r3-chip-1')!.focus())
     expect(armed()).toEqual(['r2'])
@@ -244,7 +249,7 @@ describe('ScrollMotion', () => {
     const { sys, armed } = renderPage()
     expect(armed()).toHaveLength(2)
     reduced = true
-    act(() => mqListener?.())
+    act(() => mqListeners.forEach((fn) => fn()))
     expect(armed()).toEqual([])
     expect(sys.classList.contains('rl')).toBe(false)
     expect(animate).not.toHaveBeenCalled()
@@ -303,15 +308,32 @@ describe('ScrollMotion', () => {
     expect(Array.from(sys.querySelectorAll('.rn.off')).map((n) => n.closest('.row')!.id)).toEqual(['r3', 'r3'])
   })
 
-  it('hides the legs\u2019 end caps when the hero is shorter than the arch (its legs never reach the section)', () => {
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
-      return Number(this.dataset.h ?? 0)
+  it('without view timelines: progress 0 is where the rail starts (its offset below the seam)', () => {
+    viewTimeline = false
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0)
+      return 0
     })
-    // jsdom (innerWidth 1024, no measured width): the arch's centre line is 752px below the hero top
-    const tall = renderPage({ heroH: 900 })
-    expect(tall.sys.classList.contains('nostub')).toBe(false)
-    tall.unmount()
-    const short = renderPage({ heroH: 300 })
-    expect(short.sys.classList.contains('nostub')).toBe(true)
+    // the rail starts 100px into the section (landing.css --rt)
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('rail') ? 100 : 0
+    })
+    const { sys } = renderPage()
+    const railL = sys.querySelector<HTMLElement>('.rail.rs-l')!
+    // the 65% line (499.2) is above the rail's start (500 + 100): progress 0
+    visIO()!.fire([{ target: sys, isIntersecting: true }])
+    expect(railL.style.transform).toBe('scaleY(0.0000)')
+    sys.dataset.top = '-500' // (499.2 + 500 - 100) / (2000 - 100)
+    act(() => {
+      window.dispatchEvent(new Event('scroll'))
+    })
+    expect(railL.style.transform).toBe('scaleY(0.4733)')
+    expect(sys.querySelector<HTMLElement>('.rh.rs-r')!.style.transform).toBe('translateY(-52.67%)')
+  })
+
+  it('has no leg stubs to manage: never toggles nostub', () => {
+    const { sys } = renderPage()
+    expect(sys.classList.contains('nostub')).toBe(false)
+    expect(sys.querySelectorAll('.rstub')).toHaveLength(0)
   })
 })
