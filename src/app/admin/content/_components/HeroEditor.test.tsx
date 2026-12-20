@@ -16,6 +16,9 @@ vi.mock('@/lib/admin/mutations/content', () => ({
 
 const Wrapper = createQueryWrapper()
 
+/** Copy fields kept in the schema for stored rows but no longer shown on the page */
+const RETIRED = ['legend.total']
+
 /** Dotted paths of every string leaf in a copy-defaults object */
 function leafPaths(value: object, prefix = ''): string[] {
   return Object.entries(value).flatMap(([key, inner]) =>
@@ -145,7 +148,9 @@ describe('HeroEditor', () => {
     renderEditor({ content: createMockHeroContent({ statement: 'One portal.' }) })
 
     expect(screen.getByTestId('hero-statement-input')).toHaveValue('One portal.')
-    expect(screen.getByTestId('hero-legend-total-input')).toHaveValue('{total} {systems}:')
+    expect(screen.getByTestId('hero-legend-stale-input')).toHaveValue('Last known status, checked {t} ago')
+    expect(screen.getByTestId('hero-hub-more-input')).toHaveValue('+{n}')
+    expect(screen.getByTestId('hero-hub-moreAria-input')).toHaveValue('{n} more systems. Show the Systems list.')
     expect(screen.getByTestId('hero-legend-liveNone-input')).toHaveValue('Systems are being added to the portal.')
     expect(screen.getByTestId('hero-arc-focusText-input')).toHaveValue('{desc}. Press Enter to show it in the Systems list.')
     expect(screen.getByTestId('hero-mine-heading-input')).toHaveValue('Your systems')
@@ -177,11 +182,50 @@ describe('HeroEditor', () => {
     })
   })
 
-  it('renders an input for every CMS copy field', () => {
+  it('renders an input for every CMS copy field the page shows', () => {
     renderEditor()
 
-    for (const path of leafPaths(HERO_COPY_DEFAULTS)) {
+    for (const path of leafPaths(HERO_COPY_DEFAULTS).filter((p) => !RETIRED.includes(p))) {
       expect(screen.getByTestId(`hero-${path.replaceAll('.', '-')}-input`)).toBeInTheDocument()
     }
+  })
+
+  it('has no input for the retired system total (the stored value is kept on save)', async () => {
+    const { useUpdateSection } = await import('@/lib/admin/mutations/content')
+    const mockMutateAsync = vi.fn().mockResolvedValue({})
+    vi.mocked(useUpdateSection).mockReturnValue({
+      mutateAsync: mockMutateAsync,
+      isPending: false,
+    } as unknown as ReturnType<typeof useUpdateSection>)
+
+    const user = userEvent.setup()
+    const content = createMockHeroContent()
+    content.legend.total = '{total} items:'
+    renderEditor({ content })
+
+    expect(screen.queryByTestId('hero-legend-total-input')).not.toBeInTheDocument()
+    expect(screen.queryByText('System total')).not.toBeInTheDocument()
+
+    const more = screen.getByTestId('hero-hub-more-input')
+    await user.clear(more)
+    await user.type(more, 'and {{n} more')
+    await user.click(screen.getByTestId('hero-submit-button'))
+
+    await waitFor(() => {
+      expect(mockMutateAsync).toHaveBeenCalledWith({
+        section: 'hero',
+        content: expect.objectContaining({
+          legend: expect.objectContaining({ total: '{total} items:' }),
+          hub: { ...HERO_COPY_DEFAULTS.hub, more: 'and {n} more' },
+        }),
+      })
+    })
+  })
+
+  it('names the screen-reader group after the hub', () => {
+    renderEditor()
+
+    expect(screen.getByText('System hub (screen readers)')).toBeInTheDocument()
+    expect(screen.queryByText('System arc (screen readers)')).not.toBeInTheDocument()
   })
 })

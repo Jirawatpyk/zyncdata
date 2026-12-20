@@ -39,15 +39,32 @@ const HEADLINE_FIELDS: Field[] = [
   },
 ]
 
+// legend.total is retired from the page (the line leads with the online count); its value stays
+// in the stored row, with no input here
 const LEGEND_FIELDS: Field[] = [
-  { name: 'legend.total', label: 'System total', template: D.legend.total },
   { name: 'legend.lastCheck', label: 'Last check', template: D.legend.lastCheck },
+  {
+    name: 'legend.stale',
+    label: 'Last check, when out of date',
+    template: D.legend.stale,
+    hint: 'Replaces the last check once the newest check is more than 12 hours old.',
+  },
   { name: 'legend.liveNone', label: 'Message when no system is live' },
 ]
 
-const ARC_FIELDS: Field[] = [
-  { name: 'arc.label', label: 'Arc label', multiline: true },
+const HUB_FIELDS: Field[] = [
+  {
+    name: 'hub.more',
+    label: 'More systems',
+    template: D.hub.more,
+    hint: 'Shown in the last place of the hub when more systems exist than fit. It links to the Systems list.',
+  },
+]
+
+const HUB_SR_FIELDS: Field[] = [
+  { name: 'arc.label', label: 'Hub label', multiline: true },
   { name: 'arc.focusText', label: 'Focused system', template: D.arc.focusText, multiline: true },
+  { name: 'hub.moreAria', label: 'More systems', template: D.hub.moreAria, multiline: true },
 ]
 
 const MINE_FIELDS: Field[] = [
@@ -185,8 +202,15 @@ export default function HeroEditor({ open, onOpenChange, content }: HeroEditorPr
               collapsible
             />
             <CopyFieldset
-              legend="System arc (screen readers)"
-              fields={ARC_FIELDS}
+              legend="System hub"
+              description="The logos of the systems around the DxT core."
+              fields={HUB_FIELDS}
+              testIdPrefix="hero"
+              collapsible
+            />
+            <CopyFieldset
+              legend="System hub (screen readers)"
+              fields={HUB_SR_FIELDS}
               testIdPrefix="hero"
               collapsible
             />

@@ -11,6 +11,7 @@ import {
   createMockSystem,
 } from '@/lib/test-utils/mock-factories'
 import type { LandingPageContent } from '@/lib/content/queries'
+import { HERO_COPY_DEFAULTS } from '@/lib/validations/content'
 import type { System } from '@/lib/validations/system'
 
 vi.mock('@/lib/auth/guard', () => ({
@@ -290,7 +291,7 @@ describe('POST /api/preview — landing redesign copy', () => {
     expect(body.data).toContain('2 systems: 1 online, 1 coming soon')
 
     const empty = await postPreview(createMockLandingPageContent({
-      hero: createMockHeroContent({ legend: { total: '{total} {systems}:', lastCheck: 'x', liveNone: 'Nothing live yet' } }),
+      hero: createMockHeroContent({ legend: { ...HERO_COPY_DEFAULTS.legend, lastCheck: 'x', liveNone: 'Nothing live yet' } }),
     }), {})
     expect(empty.body.data).toContain('Nothing live yet')
   })

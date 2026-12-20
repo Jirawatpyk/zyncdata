@@ -48,11 +48,16 @@ INSERT INTO landing_page_content (section_name, content, metadata) VALUES
     "legend": {
       "total": "{total} {systems}:",
       "lastCheck": "last check {t} ago",
+      "stale": "Last known status, checked {t} ago",
       "liveNone": "Systems are being added to the portal."
     },
     "arc": {
       "label": "DxT systems. Arrow keys move between systems.",
       "focusText": "{desc}. Press Enter to show it in the Systems list."
+    },
+    "hub": {
+      "more": "+{n}",
+      "moreAria": "{n} more systems. Show the Systems list."
     },
     "mine": {
       "heading": "Your systems",

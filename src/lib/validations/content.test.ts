@@ -61,6 +61,26 @@ describe('heroContentSchema', () => {
   it('reads a blank stored headline as the default H1', () => {
     expect(heroContentSchema.parse({ ...OLD_HERO, statement: '' }).statement).toBe(HERO_COPY_DEFAULTS.statement)
   })
+  it('reads a row saved before the hub (legend without stale, no hub group) with their defaults', () => {
+    const stored = {
+      ...OLD_HERO,
+      legend: { total: '{total} {systems}:', lastCheck: 'checked {t} ago', liveNone: 'Soon.' },
+      arc: { label: 'Systems.', focusText: '{desc}.' },
+    }
+    const result = heroContentSchema.parse(stored)
+
+    expect(result.legend).toEqual({ ...stored.legend, stale: 'Last known status, checked {t} ago' })
+    expect(result.hub).toEqual({ more: '+{n}', moreAria: '{n} more systems. Show the Systems list.' })
+    expect(result.arc).toEqual(stored.arc)
+  })
+
+  it('keeps edited hub and stale copy; blank reads as the default', () => {
+    const result = heroContentSchema.parse({ ...OLD_HERO, legend: { stale: 'Checked {t} ago' }, hub: { more: 'and {n}', moreAria: ' ' } })
+
+    expect(result.legend.stale).toBe('Checked {t} ago')
+    expect(result.hub.more).toBe('and {n}')
+    expect(result.hub.moreAria).toBe(HERO_COPY_DEFAULTS.hub.moreAria)
+  })
 })
 
 describe('heroInputSchema (editor and PATCH)', () => {

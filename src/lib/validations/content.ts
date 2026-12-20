@@ -14,13 +14,22 @@ import { safeHttpsUrl, safeLinkHref } from '@/lib/content/safe-link'
 export const HERO_COPY_DEFAULTS = {
   statement: 'One portal to access and monitor all DxT systems.',
   legend: {
+    // Retired from the page (the legend now leads with the online count); kept so stored rows parse
     total: '{total} {systems}:',
     lastCheck: 'last check {t} ago',
+    // Replaces lastCheck once the newest check is older than 12 hours (the status may be out of date)
+    stale: 'Last known status, checked {t} ago',
     liveNone: 'Systems are being added to the portal.',
   },
+  // The hero's system hub, read by screen readers (the toolbar's name, a node's description)
   arc: {
     label: 'DxT systems. Arrow keys move between systems.',
     focusText: '{desc}. Press Enter to show it in the Systems list.',
+  },
+  // The hub's overflow node when more systems exist than fit: visible text and accessible name
+  hub: {
+    more: '+{n}',
+    moreAria: '{n} more systems. Show the Systems list.',
   },
   mine: {
     heading: 'Your systems',
@@ -203,6 +212,7 @@ function heroShape(mode: Mode) {
     statement: requiredField('Headline is required', mode).default(HERO_COPY_DEFAULTS.statement),
     legend: textGroup(HERO_COPY_DEFAULTS.legend, mode),
     arc: textGroup(HERO_COPY_DEFAULTS.arc, mode),
+    hub: textGroup(HERO_COPY_DEFAULTS.hub, mode),
     mine: textGroup(HERO_COPY_DEFAULTS.mine, mode),
   })
 }

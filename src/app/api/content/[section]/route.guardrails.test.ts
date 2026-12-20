@@ -236,12 +236,15 @@ describe('PATCH /api/content/[section] Guardrails', () => {
     it('[P1] Hero new fields MUST be kept and stripped of HTML', async () => {
       const hero = createMockHeroContent({ statement: '<b>One</b> portal' })
       hero.mine.heading = '<script>x</script>Your systems'
+      hero.hub.more = '<b>+{n}</b>'
+      hero.legend.stale = '<i>Last known status</i>, checked {t} ago'
       const content = await patchAndCapture('hero', hero)
 
       expect(content.statement).toBe('One portal')
       expect(content.mine).toEqual({ ...hero.mine, heading: 'Your systems' })
-      expect(content.legend).toEqual(hero.legend)
+      expect(content.legend).toEqual({ ...hero.legend, stale: 'Last known status, checked {t} ago' })
       expect(content.arc).toEqual(hero.arc)
+      expect(content.hub).toEqual({ ...hero.hub, more: '+{n}' })
     })
 
     it('[P1] Empty hero headline (statement) MUST return 400', async () => {
@@ -468,6 +471,8 @@ describe('PATCH /api/content/[section] Guardrails', () => {
       ['contact', { form: { errors: { name: '' } } }],
       ['footer', { nav: { signIn: '' } }],
       ['hero', { mine: { heading: '' } }],
+      ['hero', { hub: { moreAria: '  ' } }],
+      ['hero', { legend: { stale: '' } }],
       ['pillars', { emptyLink: '' }],
     ] as const)('[P1] blank required copy in %s %j MUST be rejected with 400', async (section, blank) => {
       vi.mocked(requireApiAuth).mockResolvedValue(createMockAuth())
