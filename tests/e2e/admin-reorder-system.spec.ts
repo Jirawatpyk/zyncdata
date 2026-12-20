@@ -38,7 +38,7 @@ test.describe('Reorder Systems Flow', () => {
 
         await adminPage.getByTestId('system-name-input').fill(systemName)
         await adminPage.getByTestId('system-url-input').fill(systemUrl)
-        // Set category so system appears in default active tab on landing page
+        // Set category so both systems land in the same business-line row
         await adminPage.getByTestId('system-category-select').click()
         await adminPage.getByRole('option', { name: 'DxT Smart Platform' }).click()
         await adminPage.getByTestId('submit-button').click()
@@ -149,16 +149,17 @@ test.describe('Reorder Systems Flow', () => {
       await adminPage.goto('/')
 
       // Both systems should be visible on landing page
-      const firstSystem = adminPage.getByText(systems[0].name)
-      const secondSystem = adminPage.getByText(systems[1].name)
+      const firstSystem = adminPage.locator('#systems').getByText(systems[0].name, { exact: true })
+      const secondSystem = adminPage.locator('#systems').getByText(systems[1].name, { exact: true })
       await expect(firstSystem).toBeVisible({ timeout: 10000 })
       await expect(secondSystem).toBeVisible()
 
-      // Verify order: systems[1] should appear before systems[0] in the DOM
-      // Use DOM order instead of boundingBox — grid layout can place cards side-by-side
+      // Verify order: systems[1] should appear before systems[0] in the DOM. Both are in the
+      // DxT Smart Platform row with the same status, so the row keeps their display order.
+      // Card and chip roots: a.scd (links), .ps (inert cards), button.chip (coming soon).
       const allCardLabels = await adminPage
-        .locator('[aria-label^="Visit "]')
-        .evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
+        .locator('#systems :is(a.scd, .ps, button.chip)')
+        .evaluateAll((els) => els.map((el) => el.getAttribute('aria-label') ?? el.textContent))
 
       const idx0 = allCardLabels.findIndex((label) => label?.includes(systems[0].name))
       const idx1 = allCardLabels.findIndex((label) => label?.includes(systems[1].name))

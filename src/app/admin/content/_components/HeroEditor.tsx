@@ -13,6 +13,7 @@ import {
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -21,9 +22,46 @@ import {
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Loader2 } from 'lucide-react'
-import { heroContentSchema, type HeroContent } from '@/lib/validations/content'
+import { heroInputSchema, HERO_COPY_DEFAULTS as D, type HeroContent } from '@/lib/validations/content'
 import { useUpdateSection } from '@/lib/admin/mutations/content'
-import { DynamicTipTapEditor } from '@/components/patterns/DynamicTipTapEditor'
+import { Textarea } from '@/components/ui/textarea'
+import { toPlainText } from '@/lib/content/plain-text'
+import CopyFieldset, { type CopyFieldDef } from './CopyFieldset'
+
+type Field = CopyFieldDef<HeroContent>
+
+const HEADLINE_FIELDS: Field[] = [
+  {
+    name: 'statement',
+    label: 'Headline (H1)',
+    hint: 'The main sentence at the top of the landing page.',
+    multiline: true,
+  },
+]
+
+const LEGEND_FIELDS: Field[] = [
+  { name: 'legend.total', label: 'System total', template: D.legend.total },
+  { name: 'legend.lastCheck', label: 'Last check', template: D.legend.lastCheck },
+  { name: 'legend.liveNone', label: 'Message when no system is live' },
+]
+
+const ARC_FIELDS: Field[] = [
+  { name: 'arc.label', label: 'Arc label', multiline: true },
+  { name: 'arc.focusText', label: 'Focused system', template: D.arc.focusText, multiline: true },
+]
+
+const MINE_FIELDS: Field[] = [
+  { name: 'mine.heading', label: 'Heading' },
+  { name: 'mine.all', label: 'Link to all systems' },
+  { name: 'mine.empty', label: 'Message when no systems are linked' },
+  { name: 'mine.contactLead', label: 'Contact lead-in' },
+  { name: 'mine.contactLink', label: 'Contact link text' },
+]
+
+/** The form's starting values: a description saved as rich text (older rows) opens as its text */
+function editable(content: HeroContent): HeroContent {
+  return { ...structuredClone(content), description: toPlainText(content.description) }
+}
 
 interface HeroEditorProps {
   open: boolean
@@ -35,21 +73,13 @@ export default function HeroEditor({ open, onOpenChange, content }: HeroEditorPr
   const updateSection = useUpdateSection()
 
   const form = useForm<HeroContent>({
-    resolver: zodResolver(heroContentSchema) as Resolver<HeroContent>,
-    defaultValues: {
-      title: content.title,
-      subtitle: content.subtitle,
-      description: content.description,
-    },
+    resolver: zodResolver(heroInputSchema) as Resolver<HeroContent>,
+    defaultValues: editable(content),
   })
 
   useEffect(() => {
     if (open) {
-      form.reset({
-        title: content.title,
-        subtitle: content.subtitle,
-        description: content.description,
-      })
+      form.reset(editable(content))
     }
   }, [open, content, form])
 
@@ -67,11 +97,11 @@ export default function HeroEditor({ open, onOpenChange, content }: HeroEditorPr
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[525px]" data-testid="hero-editor-dialog">
+      <DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-[600px]" data-testid="hero-editor-dialog">
         <DialogHeader>
           <DialogTitle>Edit Hero Section</DialogTitle>
           <DialogDescription>
-            Update the hero banner content. Changes go live immediately.
+            Update the hero banner content. Changes are saved as a draft until you publish.
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -80,19 +110,22 @@ export default function HeroEditor({ open, onOpenChange, content }: HeroEditorPr
             className="space-y-4"
             data-testid="hero-editor-form"
           >
+            <CopyFieldset legend="Headline" fields={HEADLINE_FIELDS} testIdPrefix="hero" />
+
             <FormField
               control={form.control}
               name="title"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Title *</FormLabel>
+                  <FormLabel>Site name (browser tab and link previews) *</FormLabel>
                   <FormControl>
                     <Input
-                      placeholder="Welcome to zyncdata"
+                      placeholder="zyncdata"
                       data-testid="hero-title-input"
                       {...field}
                     />
                   </FormControl>
+                  <FormDescription>Not shown on the page itself.</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -123,16 +156,39 @@ export default function HeroEditor({ open, onOpenChange, content }: HeroEditorPr
                 <FormItem>
                   <FormLabel>Description *</FormLabel>
                   <FormControl>
-                    <DynamicTipTapEditor
-                      content={field.value}
-                      onChange={field.onChange}
-                      disabled={form.formState.isSubmitting}
+                    <Textarea
+                      rows={3}
                       placeholder="Enter hero description..."
+                      data-testid="hero-description-input"
+                      disabled={form.formState.isSubmitting}
+                      {...field}
                     />
                   </FormControl>
+                  <FormDescription>Plain text. Runs on after the bold subtitle under the headline.</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
+            />
+
+            <CopyFieldset
+              legend="Status line"
+              description="The line under the headline that sums up the systems."
+              fields={LEGEND_FIELDS}
+              testIdPrefix="hero"
+              collapsible
+            />
+            <CopyFieldset
+              legend="Signed-in panel"
+              description="Shown instead of the contact form to people who are signed in."
+              fields={MINE_FIELDS}
+              testIdPrefix="hero"
+              collapsible
+            />
+            <CopyFieldset
+              legend="System arc (screen readers)"
+              fields={ARC_FIELDS}
+              testIdPrefix="hero"
+              collapsible
             />
 
             <div className="flex justify-end gap-2 pt-4">

@@ -14,6 +14,7 @@ import { generateBackupCodesAction } from '@/lib/actions/backup-codes'
 import { logoutAction } from '@/lib/actions/logout'
 import type { MfaEnrollState } from '@/lib/actions/mfa'
 import BackupCodesDisplay from './BackupCodesDisplay'
+import { DEFAULT_AFTER_LOGIN, safeNextPath } from '@/lib/auth/safe-next'
 
 const initialState: MfaEnrollState = { error: null, rateLimited: false }
 
@@ -42,7 +43,14 @@ function SubmitButton({ disabled }: { disabled: boolean }) {
   )
 }
 
-export default function MfaEnrollForm() {
+export interface MfaEnrollFormProps {
+  /** Safe return target carried from sign-in (already checked by the page); default /admin */
+  next?: string | null
+}
+
+export default function MfaEnrollForm({ next }: MfaEnrollFormProps = {}) {
+  // re-checked here too: the client never trusts a prop for a redirect target
+  const done = safeNextPath(next) ?? DEFAULT_AFTER_LOGIN
   const router = useRouter()
   const [factorId, setFactorId] = useState<string | null>(null)
   const [qrCode, setQrCode] = useState<string | null>(null)
@@ -80,7 +88,7 @@ export default function MfaEnrollForm() {
           setShowBackupCodes(true)
         } else {
           // Backup code generation failed — still allow dashboard access
-          router.push('/admin')
+          router.push(done)
         }
         setVerifying(false)
         return result
@@ -134,7 +142,7 @@ export default function MfaEnrollForm() {
     return (
       <BackupCodesDisplay
         codes={backupCodes}
-        onContinue={() => router.push('/admin')}
+        onContinue={() => router.push(done)}
       />
     )
   }

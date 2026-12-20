@@ -8,6 +8,12 @@ export type ConnectionState = 'connected' | 'reconnecting' | 'disconnected'
 const DEBOUNCE_MS = 2_000
 const RECONNECT_TIMEOUT_MS = 30_000
 
+/**
+ * Admin-only (mounted on /admin/analytics): subscribes to `systems` UPDATE events and uses each
+ * one only as a refetch signal, never reading the payload. Realtime filters payload columns by
+ * the subscriber's column privileges, so since migration 20261220000001_lock_system_urls an anon
+ * subscriber receives no `url`. Do not mount this hook on a public page.
+ */
 export function useHealthMonitor() {
   const [connectionState, setConnectionState] =
     useState<ConnectionState>('disconnected')

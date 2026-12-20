@@ -17,7 +17,7 @@ import * as zlib from 'node:zlib'
 // Per-route-group budgets (gzip KB). Adjust as needed.
 const BUDGETS: Record<string, number> = {
   public: 250, // Landing page, login, register, unauthorized
-  admin: 350, // Admin panel (Radix UI, React Query, forms, dialogs)
+  admin: 375, // Admin panel (Radix UI, React Query, forms, dialogs, Recharts on /admin/analytics ≈ 365 KB)
   css: 50, // Global CSS
 }
 

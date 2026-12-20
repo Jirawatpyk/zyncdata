@@ -1,85 +1,86 @@
 import { describe, it, expect } from 'vitest'
-import type { JSX } from 'react'
+import { render, screen, within } from '@testing-library/react'
 import Header from '@/components/layouts/Header'
-import AuthButton from '@/components/layouts/AuthButton'
+import { FOOTER_COPY_DEFAULTS } from '@/lib/validations/content'
 
-function extractText(node: unknown): string {
-  if (typeof node === 'string') return node
-  if (typeof node === 'number') return String(node)
-  if (!node) return ''
-  if (Array.isArray(node)) return node.map(extractText).join('')
-  if (typeof node === 'object' && node !== null && 'props' in node) {
-    const element = node as JSX.Element
-    return extractText(element.props.children)
-  }
-  return ''
-}
+// The CMS defaults (design copy)
+const copy = { descriptor: FOOTER_COPY_DEFAULTS.descriptor, nav: { ...FOOTER_COPY_DEFAULTS.nav } }
 
-function findByType(node: unknown, type: string | ((...args: unknown[]) => unknown)): JSX.Element | null {
-  if (!node || typeof node !== 'object' || !('type' in (node as object))) return null
-  const el = node as JSX.Element
-  if (el.type === type) return el
-  const children = el.props?.children
-  if (Array.isArray(children)) {
-    for (const child of children) {
-      const found = findByType(child, type)
-      if (found) return found
-    }
-  }
-  return findByType(children, type)
+function renderHeader(isAuthenticated: boolean, overrides: Partial<typeof copy> = {}) {
+  return render(<Header isAuthenticated={isAuthenticated} copy={{ ...copy, ...overrides }} />)
 }
 
 describe('Header', () => {
-  it('should render branding text', () => {
-    const jsx = (Header as (props: Record<string, never>) => JSX.Element)({})
-    const text = extractText(jsx)
-
-    expect(text).toContain('DxT')
-    expect(text).toContain('Smart Platform')
+  it('renders a banner landmark with the sticky header class', () => {
+    renderHeader(false)
+    const header = screen.getByRole('banner')
+    expect(header).toHaveClass('hdr')
   })
 
-  it('should render AuthButton in nav', () => {
-    const jsx = (Header as (props: Record<string, never>) => JSX.Element)({})
-
-    const navElement = findByType(jsx, 'nav')
-    expect(navElement).not.toBeNull()
-    expect(navElement!.props.children.type).toBe(AuthButton)
-    expect(navElement!.props['aria-label']).toBe('Main')
+  it('renders the home lockup linking to #top with the brand accessible name', () => {
+    renderHeader(false)
+    const home = screen.getByRole('link', { name: 'DxT Smart Platform & Solutions - Home' })
+    expect(home).toHaveAttribute('href', '#top')
+    expect(home).toHaveTextContent('Smart Platform & Solutions')
+    // The wordmark SVG is decorative: the link's aria-label is its name
+    expect(home.querySelector('svg.wm')).toHaveAttribute('aria-hidden', 'true')
   })
 
-  it('should render as header element', () => {
-    const jsx = (Header as (props: Record<string, never>) => JSX.Element)({})
-
-    expect(jsx.type).toBe('header')
+  it('shows the CMS descriptor beside the wordmark', () => {
+    renderHeader(false, { descriptor: 'แพลตฟอร์มอัจฉริยะ' })
+    expect(screen.getByText('แพลตฟอร์มอัจฉริยะ')).toHaveClass('desc')
   })
 
-  it('should have sticky positioning classes', () => {
-    const jsx = (Header as (props: Record<string, never>) => JSX.Element)({})
-
-    expect(jsx.props.className).toContain('sticky')
-    expect(jsx.props.className).toContain('top-0')
-    expect(jsx.props.className).toContain('z-50')
+  it('builds the home link name from the CMS descriptor (label in name)', () => {
+    renderHeader(false, { descriptor: 'แพลตฟอร์มอัจฉริยะ' })
+    const home = screen.getByRole('link', { name: 'DxT แพลตฟอร์มอัจฉริยะ - Home' })
+    expect(home).toHaveAttribute('href', '#top')
+    expect(home.getAttribute('aria-label')).toContain('แพลตฟอร์มอัจฉริยะ')
   })
 
-  it('should have backdrop blur for transparency effect', () => {
-    const jsx = (Header as (props: Record<string, never>) => JSX.Element)({})
-
-    expect(jsx.props.className).toContain('backdrop-blur')
-    expect(jsx.props.className).toContain('bg-white/')
+  it('renders the Systems and Contact jump links inside the Main nav', () => {
+    renderHeader(false)
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    expect(within(nav).getByRole('link', { name: 'Systems' })).toHaveAttribute('href', '#systems')
+    expect(within(nav).getByRole('link', { name: 'Contact' })).toHaveAttribute('href', '#contact')
   })
 
-  it('should have focus-visible styles on home link', () => {
-    const jsx = (Header as (props: Record<string, never>) => JSX.Element)({})
-    const seen = new WeakSet()
-    const rendered = JSON.stringify(jsx, (_key, value) => {
-      if (typeof value === 'object' && value !== null) {
-        if (seen.has(value)) return undefined
-        seen.add(value)
-      }
-      return value
+  it('keeps the label text as the accessible name of the icon jump links (below 380px)', () => {
+    renderHeader(true)
+    for (const name of ['Systems', 'Contact']) {
+      const link = screen.getByRole('link', { name })
+      expect(link).toHaveClass('navl')
+      // The icon shown below 380px is hidden from assistive tech…
+      const icon = link.querySelector('svg.ni')
+      expect(icon).not.toBeNull()
+      expect(icon).toHaveAttribute('aria-hidden', 'true')
+      // …and the visually hidden label (.nl) carries the name
+      expect(within(link).getByText(name)).toHaveClass('nl')
+    }
+  })
+
+  it('signed out: shows the Sign in pill linking to /auth/login', () => {
+    renderHeader(false)
+    const pill = screen.getByRole('link', { name: 'Sign in' })
+    expect(pill).toHaveAttribute('href', '/auth/login')
+    expect(pill).toHaveClass('sib', 'prs')
+    expect(screen.queryByRole('link', { name: 'Your systems' })).not.toBeInTheDocument()
+  })
+
+  it('signed in: shows the Your systems pill linking to #your-systems', () => {
+    renderHeader(true)
+    const pill = screen.getByRole('link', { name: 'Your systems' })
+    expect(pill).toHaveAttribute('href', '#your-systems')
+    expect(pill).toHaveClass('sib', 'prs')
+    expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument()
+  })
+
+  it('takes every visible label from the CMS copy', () => {
+    renderHeader(false, {
+      nav: { systems: 'ระบบ', contact: 'ติดต่อ', signIn: 'เข้าสู่ระบบ', mySystems: 'ระบบของคุณ' },
     })
-
-    expect(rendered).toContain('focus-visible:ring-2')
-    expect(rendered).toContain('focus-visible:ring-dxt-primary')
+    expect(screen.getByRole('link', { name: 'ระบบ' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'ติดต่อ' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'เข้าสู่ระบบ' })).toBeInTheDocument()
   })
 })

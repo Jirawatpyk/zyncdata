@@ -175,6 +175,53 @@ describe('loginAction', () => {
     })
   })
 
+  describe('?next= return target (hidden field)', () => {
+    function signInWith(mfa: { hasNoFactors: boolean; needsMfaVerification: boolean }) {
+      mockSignInWithEmail.mockResolvedValue({ user: { id: 'u1' }, session: { access_token: 'tok' } })
+      mockGetMfaStatus.mockResolvedValue(mfa)
+      mockRedirect.mockImplementation(() => {
+        throw new Error('NEXT_REDIRECT')
+      })
+    }
+    function withNext(next: string): FormData {
+      const fd = buildFormData('admin@dxt-ai.com', 'password123')
+      fd.set('next', next)
+      return fd
+    }
+
+    it('fully verified: goes to the safe next (a landing card)', async () => {
+      signInWith({ hasNoFactors: false, needsMfaVerification: false })
+      await expect(loginAction(initialState, withNext('/#sy-abc'))).rejects.toThrow('NEXT_REDIRECT')
+      expect(mockRedirect).toHaveBeenCalledWith('/#sy-abc')
+    })
+
+    it('MFA verify: the next rides along as a query param', async () => {
+      signInWith({ hasNoFactors: false, needsMfaVerification: true })
+      await expect(loginAction(initialState, withNext('/#sy-abc'))).rejects.toThrow('NEXT_REDIRECT')
+      expect(mockRedirect).toHaveBeenCalledWith('/auth/mfa-verify?next=%2F%23sy-abc')
+    })
+
+    it('MFA enroll: the next rides along as a query param', async () => {
+      signInWith({ hasNoFactors: true, needsMfaVerification: false })
+      await expect(loginAction(initialState, withNext('/admin/systems'))).rejects.toThrow('NEXT_REDIRECT')
+      expect(mockRedirect).toHaveBeenCalledWith('/auth/mfa-enroll?next=%2Fadmin%2Fsystems')
+    })
+
+    it.each(['//evil.com', 'https://evil.com', '/%5Cevil.com', '/%2F%2Fevil.com', '/\\evil.com'])(
+      'ignores an unsafe next (%s): default destination, nothing carried to MFA',
+      async (next) => {
+        signInWith({ hasNoFactors: false, needsMfaVerification: false })
+        await expect(loginAction(initialState, withNext(next))).rejects.toThrow('NEXT_REDIRECT')
+        expect(mockRedirect).toHaveBeenCalledWith('/admin')
+
+        mockRedirect.mockClear()
+        signInWith({ hasNoFactors: false, needsMfaVerification: true })
+        await expect(loginAction(initialState, withNext(next))).rejects.toThrow('NEXT_REDIRECT')
+        expect(mockRedirect).toHaveBeenCalledWith('/auth/mfa-verify')
+      },
+    )
+  })
+
   describe('authentication failure', () => {
     it('should return generic error on wrong password (no credential enumeration)', async () => {
       mockSignInWithEmail.mockRejectedValue(new Error('Invalid login credentials'))

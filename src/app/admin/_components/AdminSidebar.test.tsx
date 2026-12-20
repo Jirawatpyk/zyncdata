@@ -20,6 +20,7 @@ describe('AdminSidebar', () => {
     expect(screen.getByTestId('nav-link-systems')).toBeInTheDocument()
     expect(screen.getByTestId('nav-link-content')).toBeInTheDocument()
     expect(screen.getByTestId('nav-link-analytics')).toBeInTheDocument()
+    expect(screen.getByTestId('nav-link-messages')).toBeInTheDocument()
     expect(screen.getByTestId('nav-link-settings')).toBeInTheDocument()
   })
 
@@ -90,6 +91,7 @@ describe('AdminSidebar', () => {
     expect(screen.getByTestId('nav-link-systems')).toHaveAttribute('href', '/admin/systems')
     expect(screen.getByTestId('nav-link-content')).toHaveAttribute('href', '/admin/content')
     expect(screen.getByTestId('nav-link-analytics')).toHaveAttribute('href', '/admin/analytics')
+    expect(screen.getByTestId('nav-link-messages')).toHaveAttribute('href', '/admin/messages')
     expect(screen.getByTestId('nav-link-settings')).toHaveAttribute('href', '/admin/settings')
   })
 
@@ -113,6 +115,19 @@ describe('AdminSidebar', () => {
     render(<AdminSidebar isOpen={true} onClose={vi.fn()} role="admin" />)
 
     expect(screen.queryByTestId('nav-link-users')).not.toBeInTheDocument()
+  })
+
+  it('should show Messages link for admin role', () => {
+    render(<AdminSidebar isOpen={true} onClose={vi.fn()} role="admin" />)
+
+    expect(screen.getByTestId('nav-link-messages')).toHaveAttribute('href', '/admin/messages')
+  })
+
+  it('should mark Messages active on the inbox route', () => {
+    mockPathname.mockReturnValue('/admin/messages')
+    render(<AdminSidebar isOpen={true} onClose={vi.fn()} role="admin" />)
+
+    expect(screen.getByTestId('nav-link-messages')).toHaveAttribute('aria-current', 'page')
   })
 
   it('should have no accessibility violations', async () => {

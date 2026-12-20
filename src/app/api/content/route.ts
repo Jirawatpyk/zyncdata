@@ -7,10 +7,12 @@ import {
   systemsContentSchema,
   footerContentSchema,
   themeContentSchema,
+  contactContentSchema,
+  PILLARS_FALLBACK,
+  CONTACT_FALLBACK,
+  THEME_FALLBACK,
 } from '@/lib/validations/content'
-
-const PILLARS_FALLBACK = { heading: 'Our Pillars', items: [] }
-const THEME_FALLBACK = { colorScheme: 'dxt-default', font: 'nunito', logoUrl: null, faviconUrl: null }
+import type { LandingPageContent } from '@/lib/content/queries'
 
 export async function GET() {
   const auth = await requireApiAuth('admin')
@@ -30,12 +32,15 @@ export async function GET() {
     )
 
     // Parse with same Zod schemas + fallbacks as getLandingPageContent()
-    const result = {
+    const result: LandingPageContent = {
       hero: heroContentSchema.parse(contentMap.hero),
       pillars: contentMap.pillars
         ? pillarsContentSchema.parse(contentMap.pillars)
         : PILLARS_FALLBACK,
       systems: systemsContentSchema.parse(contentMap.systems),
+      contact: contentMap.contact
+        ? contactContentSchema.parse(contentMap.contact)
+        : CONTACT_FALLBACK,
       footer: footerContentSchema.parse(contentMap.footer),
       theme: contentMap.theme
         ? themeContentSchema.parse(contentMap.theme)

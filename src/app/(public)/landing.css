@@ -1,0 +1,2100 @@
+/*
+ * Landing page ("C: Arc gateway") styles.
+ *
+ * Ported from the approved design comp (LandingC.dc.html): its global <style> block plus the
+ * inline style= blocks of the markup, turned into classes. Every rule is scoped under the root
+ * class `.dx` (rendered by src/app/(public)/layout.tsx), and the comp's class names are kept
+ * (hdr, sec, wm, navl, sib, prs, row, nb, ps, ...) so its selectors and motion JS port 1:1.
+ *
+ * Plain, unlayered CSS on purpose: it wins over Tailwind's layered utilities, so never style the
+ * same property on the same element with both. Keyframes carry a `dx-` prefix so they cannot
+ * collide with Tailwind / tw-animate keyframes.
+ *
+ * Order: theme tokens, base rules, component classes, media queries, reduced motion (last).
+ */
+
+/* ── Document (only while the landing is rendered) ─────────────────────── */
+
+html:has(.dx) {
+  scroll-padding-top: 96px;
+  scrollbar-color: #5e747a #1b2329;
+}
+body:has(.dx) {
+  background: #1b2329;
+}
+
+/* ── Root: theme tokens ────────────────────────────────────────────────── */
+
+/* --p/--s/--a are the comp's theme colours; the derived tokens are copied from its root <div class="dx"> */
+.dx {
+  --p: var(--dxt-primary);
+  --s: var(--dxt-secondary);
+  --a: var(--dxt-accent);
+  --btn: color-mix(in srgb, var(--s) 62%, #1b2329);
+  --mint: color-mix(in srgb, var(--a) 16%, #ffffff);
+  --sage: color-mix(in srgb, var(--p) 16%, #e4eeec);
+  --line: color-mix(in srgb, var(--p) 30%, #b8c8c6);
+  --line2: color-mix(in srgb, var(--p) 18%, #dce6e5);
+  --line3: color-mix(in srgb, var(--p) 30%, #a6b4b2);
+  --fldb: color-mix(in srgb, var(--p) 30%, #5e747a);
+  --fldbg: color-mix(in srgb, var(--a) 8%, #ffffff);
+  /* --dx-font is the theme font stack (getThemeFontVar), set inline by the layout */
+  font-family: var(--dx-font, var(--font-nunito)), system-ui, sans-serif;
+  /* the comp renders without Tailwind preflight's html line-height:1.5 */
+  line-height: normal;
+  -webkit-font-smoothing: antialiased;
+  background: #1b2329;
+  color: #ffffff;
+  min-width: 0;
+  /* clip, not hidden: hidden would make .dx a scroll container and break the sticky header */
+  overflow-x: clip;
+}
+.dx .sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.dx ::selection {
+  background: color-mix(in srgb, var(--a) 55%, #ffffff);
+  color: #1b2329;
+}
+
+/* ── Keyframes ─────────────────────────────────────────────────────────── */
+
+@keyframes dx-draw {
+  from {
+    stroke-dasharray: 0 var(--P);
+  }
+}
+@keyframes dx-settle {
+  from {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) scale(0.3);
+  }
+}
+@keyframes dx-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes dx-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes dx-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes dx-ck {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes dx-flash {
+  from {
+    box-shadow: 0 0 0 14px color-mix(in srgb, var(--a) 60%, transparent);
+  }
+}
+@keyframes dx-rail {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes dx-rh {
+  from {
+    transform: translateY(-100%);
+  }
+}
+@keyframes dx-lit {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+
+/* ── Load motion (arc draw, node settle, H1 words) and small animations ── */
+
+.dx .arc {
+  stroke-dasharray: var(--L) calc(var(--P) - var(--L));
+  stroke-dashoffset: var(--o);
+  animation: dx-draw 1.2s cubic-bezier(0.6, 0, 0.2, 1) 0.1s both;
+}
+.dx .node {
+  animation: dx-settle 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.dx .spin {
+  animation: dx-spin 0.8s linear infinite;
+}
+.dx .pop {
+  animation: dx-pop 0.35s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.dx .wd {
+  display: inline-block;
+  animation: dx-rise 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.dx .ck {
+  animation: dx-ck 0.24s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both;
+}
+.dx [data-in] .arc,
+.dx [data-in] .node,
+.dx [data-in] .wd {
+  animation: none;
+}
+
+/* ── Transitions and pressed state ─────────────────────────────────────── */
+
+.dx .nd {
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.dx .nb:focus-visible .nd {
+  transform: scale(1.3);
+}
+.dx .sf {
+  transition:
+    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.18s,
+    background-color 0.2s;
+}
+.dx .pa {
+  transition: transform 0.25s;
+}
+.dx .prs {
+  transition: transform 0.1s cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* ── Highlight, live cards, chips ──────────────────────────────────────── */
+
+.dx .ps:focus,
+.dx .chip:focus,
+.dx .hl {
+  outline: 3px solid #1b2329;
+  outline-offset: 3px;
+}
+.dx .hl {
+  animation: dx-flash 1.1s cubic-bezier(0.2, 0.7, 0.3, 1) 2;
+}
+.dx .hlo {
+  outline-color: transparent;
+  transition: outline-color 0.25s;
+  animation: none;
+}
+.dx .lv .sf {
+  box-shadow: 0 10px 22px -16px rgba(27, 35, 41, 0.55);
+}
+.dx .chip .sf {
+  background: rgba(255, 255, 255, 0.5);
+}
+.dx .chip[data-on='true'] .sf {
+  background: #ffffff;
+}
+.dx .chev {
+  transition: transform 0.2s;
+}
+.dx .chip[data-on='true'] .chev {
+  transform: rotate(180deg);
+}
+
+/* ── Focus rings ───────────────────────────────────────────────────────── */
+
+.dx a:focus-visible,
+.dx button:focus-visible,
+.dx input:focus-visible,
+.dx textarea:focus-visible {
+  outline: 3px solid var(--a);
+  outline-offset: 3px;
+}
+.dx .light a:focus-visible,
+.dx .light button:focus-visible,
+.dx .light input:focus-visible,
+.dx .light textarea:focus-visible {
+  outline-color: #1b2329;
+}
+.dx .light .dk a:focus-visible {
+  outline-color: var(--a);
+}
+.dx .nb:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+  box-shadow:
+    0 0 0 2px #1b2329,
+    0 0 0 7px #1b2329;
+}
+
+/* ── Form fields ───────────────────────────────────────────────────────── */
+
+.dx .fld {
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1.5px solid var(--fldb);
+  background: var(--fldbg);
+  color: #1b2329;
+  font: inherit;
+  font-size: 16px;
+  caret-color: var(--btn);
+}
+/* Placeholders (CMS, empty by default): the body-muted ink, about 8.8:1 on the field (preflight's
+   50% currentColor is about 3.2:1) */
+.dx .fld::placeholder {
+  color: #3b4a52;
+  opacity: 1;
+}
+.dx .fld[aria-disabled='true'] {
+  opacity: 0.6;
+}
+.dx button[aria-disabled='true'] {
+  cursor: progress !important;
+}
+.dx .scard:focus-visible {
+  outline: 3px solid var(--a);
+  outline-offset: 3px;
+}
+.dx textarea.fld {
+  height: auto;
+  min-height: 128px;
+  padding: 12px 16px;
+  border-radius: 22px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.dx .fld[aria-invalid='true'] {
+  border-color: #b42318;
+  background: #fff6f5;
+}
+
+/* ── Shared text bits ──────────────────────────────────────────────────── */
+
+.dx .wm {
+  flex: none;
+  display: block;
+  width: 66px;
+  height: 26px;
+  /* The D and T strokes are currentColor: under forced colors (Windows High Contrast) they turn
+     CanvasText below, so the letters never vanish on a forced Canvas background */
+  color: #ffffff;
+}
+@media (forced-colors: active) {
+  .dx .wm {
+    color: CanvasText;
+  }
+}
+.dx .lnk {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+}
+.dx .lnk:hover {
+  text-decoration-thickness: 2px;
+}
+
+/* ── Form bar and sent card layout ─────────────────────────────────────── */
+
+.dx .fw {
+  max-width: 720px;
+  margin-left: auto;
+  margin-right: auto;
+  box-sizing: border-box;
+}
+.dx .fbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px 14px;
+  padding: 16px;
+  border-radius: 28px;
+}
+.dx .fbar textarea.fld {
+  min-height: 72px;
+}
+.dx .fa > button {
+  width: 100%;
+}
+.dx .fh {
+  margin: 0;
+}
+.dx .scard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 18px;
+  padding: 18px 20px;
+  border-radius: 28px;
+}
+
+/* ── Contact form (ContactForm: hero bar and closing card) ─────────────── */
+
+.dx .fslot-h {
+  margin-top: clamp(16px, 1.6vw, 24px);
+}
+.dx .fslot-c {
+  margin-top: 32px;
+}
+/* Sent: the slot keeps the form's height (inline min-height) and centres the card in it */
+.dx .fslot-sent {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.dx .fcard {
+  background: #ffffff;
+  color: #1b2329;
+  text-align: left;
+}
+.dx .fht {
+  min-width: 0;
+  font-size: clamp(20px, 4.5vw + 4px, 24px);
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.dx .fcol {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dx .flab {
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 700;
+  color: #3b4a52;
+}
+.dx .ferr {
+  margin: 2px 0 0 8px;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: #8a1c1c;
+}
+.dx .fbtn {
+  height: 52px;
+  padding: 0 26px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--btn);
+  color: #ffffff;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.dx .fspin {
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255, 255, 255, 0.4);
+  border-top-color: #ffffff;
+}
+.dx .falert {
+  margin: 14px auto 0;
+  padding: 12px 20px;
+  border-radius: 16px;
+  background: #fdecec;
+  color: #8a1c1c;
+  font-size: 16px;
+  line-height: 1.5;
+  font-weight: 600;
+  text-align: left;
+}
+.dx .falert-c {
+  max-width: 680px;
+  box-sizing: border-box;
+}
+.dx .falert a {
+  color: #8a1c1c;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.dx .fnote {
+  margin: 10px auto 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 20px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #c9d6da;
+}
+.dx .fnote-h {
+  width: fit-content;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border-radius: 22px;
+  background: #1b2329;
+}
+.dx .fnl {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #ffffff;
+  font-weight: 700;
+}
+/* Closing card form */
+.dx .cform {
+  display: grid;
+  gap: 14px;
+  max-width: 680px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: clamp(18px, 2.4vw, 28px);
+  border-radius: 32px;
+}
+.dx .cgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  align-items: start;
+  gap: 14px;
+}
+.dx .cact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+.dx .creq {
+  font-size: 14px;
+  color: #3b4a52;
+}
+.dx .cact > .fbtn {
+  margin-left: auto;
+}
+/* Sent card */
+.dx .sc {
+  background: #ffffff;
+  color: #1b2329;
+  text-align: left;
+}
+.dx .sc-c {
+  max-width: 680px;
+  box-sizing: border-box;
+  margin: 0 auto;
+}
+.dx .ckm {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--a);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dx .stx {
+  flex: 1 1 220px;
+  min-width: 0;
+  font-size: 18px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.dx .stx strong {
+  font-weight: 800;
+}
+.dx .again {
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: #1b2329;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ── Closing section (#contact) and its bowl ───────────────────────────── */
+
+.dx .csec {
+  position: relative;
+  overflow: hidden;
+  background: var(--sage);
+  color: #1b2329;
+  padding: 112px 0 120px;
+}
+.dx .cdots {
+  position: absolute;
+  left: -60px;
+  bottom: -60px;
+  width: 520px;
+  height: 380px;
+  background-image: radial-gradient(#1b2329 1.6px, transparent 2px);
+  background-size: 16px 16px;
+  opacity: 0.25;
+  -webkit-mask-image: radial-gradient(circle at 0 100%, #000 10%, transparent 70%);
+  mask-image: radial-gradient(circle at 0 100%, #000 10%, transparent 70%);
+}
+.dx .cwrap {
+  position: relative;
+  max-width: 1328px;
+  margin: 0 auto;
+  padding: 0 56px;
+  box-sizing: border-box;
+}
+/* --bx/--bb: side and bottom padding from the bowl geometry (ClosingBowl sets them once it has
+   measured; the band defaults below match its no-JS fallback bowls) */
+.dx .cpanel {
+  --bb: 114px;
+  position: relative;
+  overflow: hidden;
+  border-radius: 44px;
+  background: #1b2329;
+  color: #ffffff;
+  text-align: center;
+  padding: clamp(48px, 6vw, 88px) var(--bx, clamp(20px, 4vw, 56px)) var(--bb);
+}
+.dx .cpdots {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 320px;
+  background-image: radial-gradient(var(--p) 2px, transparent 2.4px);
+  background-size: 16px 16px;
+  opacity: 0.35;
+  -webkit-mask-image: radial-gradient(ellipse at 50% 100%, #000 10%, transparent 66%);
+  mask-image: radial-gradient(ellipse at 50% 100%, #000 10%, transparent 66%);
+}
+.dx .bowl {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+}
+.dx .bowl-m,
+.dx .bowl-t {
+  display: none;
+}
+.dx .cbody {
+  position: relative;
+  z-index: 1;
+  max-width: 720px;
+  margin: 0 auto;
+}
+.dx .ch {
+  margin: 0;
+  font-size: clamp(32px, 1vw + 26px, 40px);
+  line-height: 1.1;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.dx .clead {
+  margin: 14px auto 0;
+  max-width: 560px;
+  font-size: 18px;
+  line-height: 1.55;
+  color: #c9d6da;
+  text-wrap: pretty;
+}
+.dx .cmail {
+  margin: 18px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 10px;
+  font-size: 18px;
+  line-height: 1.5;
+  color: #c9d6da;
+}
+.dx .cmail a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #ffffff;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1023px) {
+  .dx .cpanel {
+    --bb: 127px;
+  }
+  .dx .bowl-d {
+    display: none;
+  }
+  .dx .bowl-t {
+    display: block;
+  }
+}
+@media (max-width: 767px) {
+  .dx .cpanel {
+    --bb: 92px;
+  }
+  .dx .bowl-t {
+    display: none;
+  }
+  .dx .bowl-m {
+    display: block;
+  }
+}
+
+/* ── Systems rail (scroll motion) ──────────────────────────────────────── */
+
+/* Rail geometry: CSS twins of the hero arc (arcLayout in arc-geometry.ts: stroke sw, radius R, legs
+   at x = W/2 - R) and of the comp's rail maths (renderVals `rail`). #systems is an inline-size
+   container, so 100cqw is the page width the hero arc uses too (scrollbar excluded) and the legs,
+   the stubs and the rails agree at every width, before and without JS.
+   The rail sits on the leg's centre line where that clears the content (cL, the content's left
+   edge) by 16px, else it is pulled in towards the edge (still inside the leg's stub); phones have no
+   legs, so the rails sit 10px in. A node's centre is level with the row icon's (64px). */
+.dx .sys {
+  container-type: inline-size;
+  --W: max(320px, 100cqw);
+  --sw: round(clamp(16px, var(--W) * 0.021, 30px), 1px);
+  --R: min(680px, var(--W) * 0.46);
+  --lx: calc(var(--W) / 2 - var(--R));
+  --cl: calc(max(0px, (var(--W) - 1328px) / 2) + 56px);
+  --rx: max(8px, min(var(--lx), var(--cl) - 16px));
+  --rw: 3px;
+  --nd: 15px;
+}
+.dx .rs-l {
+  --rc0: var(--p);
+  --rc: color-mix(in srgb, var(--p) 72%, #1b2329);
+}
+.dx .rs-r {
+  --rc0: var(--a);
+  --rc: color-mix(in srgb, var(--a) 52%, #1b2329);
+}
+.dx .rail {
+  width: var(--rw);
+}
+.dx .rail.rs-l {
+  left: calc(var(--rx) - var(--rw) / 2);
+}
+.dx .rail.rs-r {
+  right: calc(var(--rx) - var(--rw) / 2);
+}
+.dx .rh,
+.dx .rn {
+  z-index: 1;
+}
+.dx .rh.rs-l {
+  left: var(--rx);
+}
+.dx .rh.rs-r {
+  right: var(--rx);
+}
+/* The leg's rounded end, just below the hero (hidden by ScrollMotion when the hero is shorter than
+   the arch, so its legs never reach here) */
+.dx .rstub {
+  position: absolute;
+  top: 0;
+  width: var(--sw);
+  height: calc(var(--sw) / 2);
+  border-radius: 0 0 calc(var(--sw) / 2) calc(var(--sw) / 2);
+}
+.dx .rstub.rs-l {
+  left: calc(var(--lx) - var(--sw) / 2);
+  background: var(--p);
+}
+.dx .rstub.rs-r {
+  right: calc(var(--lx) - var(--sw) / 2);
+  background: var(--a);
+}
+.dx .nostub .rstub {
+  display: none;
+}
+.dx .rn {
+  top: calc(64px - var(--nd) / 2);
+  width: var(--nd);
+  height: var(--nd);
+}
+.dx .rn.rs-l {
+  left: calc(var(--rx) - var(--cl) - var(--nd) / 2);
+}
+.dx .rn.rs-r {
+  right: calc(var(--rx) - var(--cl) - var(--nd) / 2);
+}
+
+.dx .rail,
+.dx .rh {
+  position: absolute;
+  top: 0;
+  bottom: 96px;
+}
+.dx .row:last-child {
+  padding-bottom: 0 !important;
+}
+.dx .rail {
+  border-radius: 0 0 3px 3px;
+  background: linear-gradient(var(--rc0), var(--rc) 200px);
+  transform-origin: top;
+}
+.dx .rh {
+  width: 0;
+  opacity: 0;
+}
+.dx .rh::after {
+  content: '';
+  position: absolute;
+  left: -6px;
+  bottom: -6px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 3px var(--rc),
+    0 0 16px 5px var(--rc0);
+}
+.dx .rl .rh,
+.dx .rj .rh {
+  opacity: 1;
+}
+.dx .rv0 > div {
+  opacity: 0;
+}
+.dx .rn {
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid var(--line3);
+  background: var(--mint);
+}
+.dx .rn i {
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  background: var(--rc);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--rc0) 40%, transparent);
+  transition:
+    opacity 0.3s,
+    transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.dx .rj .rn.off i {
+  opacity: 0;
+  transform: scale(0.3);
+}
+.dx #systems {
+  overflow: hidden;
+  overflow: clip;
+}
+@supports (animation-timeline: view()) {
+  .dx #systems {
+    view-timeline: --sys block;
+  }
+  .dx .rl .rail,
+  .dx .rl .rh {
+    animation: dx-rail linear both;
+    animation-timeline: --sys;
+    animation-range: cover 35vh cover calc(100% - 65vh);
+  }
+  .dx .rl .rh {
+    animation-name: dx-rh;
+  }
+  .dx .rl .rn {
+    view-timeline: --rn block;
+  }
+  .dx .rl .rn i {
+    animation: dx-lit linear both;
+    animation-timeline: --rn;
+    animation-range: cover 35vh cover calc(35vh + 32px);
+  }
+  /* The same from first paint wherever scripts run and motion is allowed, so the server-complete
+     rail does not collapse to its scroll-linked start when ScrollMotion adds .rl at hydration. With
+     no JS or reduced motion it stays complete; .rl above covers browsers without the scripting
+     media feature. */
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    .dx:not(.rm) #systems .rail,
+    .dx:not(.rm) #systems .rh {
+      animation: dx-rail linear both;
+      animation-timeline: --sys;
+      animation-range: cover 35vh cover calc(100% - 65vh);
+    }
+    .dx:not(.rm) #systems .rh {
+      animation-name: dx-rh;
+      opacity: 1;
+    }
+    .dx:not(.rm) #systems .rn {
+      view-timeline: --rn block;
+    }
+    .dx:not(.rm) #systems .rn i {
+      animation: dx-lit linear both;
+      animation-timeline: --rn;
+      animation-range: cover 35vh cover calc(35vh + 32px);
+    }
+  }
+}
+
+/* ── Systems section (#systems): rows by business line, cards, pipeline chips ── */
+
+.dx .sys {
+  position: relative;
+  background: var(--mint);
+  color: #1b2329;
+  padding: 112px 0 96px;
+}
+.dx .sysdots {
+  position: absolute;
+  right: -60px;
+  top: -60px;
+  width: 520px;
+  height: 380px;
+  background-image: radial-gradient(var(--p) 2px, transparent 2.4px);
+  background-size: 16px 16px;
+  -webkit-mask-image: radial-gradient(circle at 100% 0, #000 10%, transparent 70%);
+  mask-image: radial-gradient(circle at 100% 0, #000 10%, transparent 70%);
+}
+.dx .swrap {
+  position: relative;
+  max-width: 1328px;
+  margin: 0 auto;
+  padding: 0 56px;
+  box-sizing: border-box;
+}
+.dx .sysh {
+  margin: 0;
+  font-size: clamp(32px, 1vw + 26px, 40px);
+  line-height: 1.1;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.dx .syssub {
+  margin: 14px 0 0;
+  max-width: 640px;
+  font-size: 18px;
+  line-height: 1.6;
+  color: #3b4a52;
+  text-wrap: pretty;
+}
+.dx .sysnote {
+  margin: 18px 0 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 16px;
+  color: #3b4a52;
+}
+.dx .sysnote a,
+.dx .sysempty a,
+.dx .rempty a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+  color: #1b2329;
+}
+.dx .sysempty {
+  margin: 32px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 14px;
+  box-sizing: border-box;
+  padding: 12px 26px;
+  border-radius: 28px;
+  border: 1.5px dashed var(--line3);
+  font-size: 16px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: #3b4a52;
+}
+.dx .rows {
+  margin-top: 40px;
+}
+.dx .row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  column-gap: 48px;
+  row-gap: 20px;
+  padding: 40px 0;
+  border-top: 1px solid var(--line);
+}
+.dx .rcol,
+.dx .rtt {
+  min-width: 0;
+}
+.dx .rhd {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+.dx .ricon {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  background: #1b2329;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dx .rtt {
+  padding-top: 2px;
+}
+.dx .rt {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.dx .rmeta {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #3b4a52;
+}
+.dx .rdesc {
+  margin: 14px 0 0;
+  max-width: 560px;
+  font-size: 16px;
+  line-height: 1.55;
+  color: #3b4a52;
+  text-wrap: pretty;
+}
+.dx .rlink {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #1b2329;
+}
+.dx .rbody {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.dx .rempty {
+  margin: 0;
+  align-self: start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 14px;
+  font-size: 16px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: #3b4a52;
+}
+/* Cards: live (a.scd, 2px --fldb edge and shadow on the lifting .sf surface) and inert (.ps) */
+.dx .plist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  align-content: start;
+  gap: 12px;
+}
+.dx .sli {
+  display: grid;
+}
+.dx a.scd {
+  display: grid;
+  height: 100%;
+  border-radius: 28px;
+  color: #1b2329;
+  text-decoration: none;
+}
+.dx .scf,
+.dx .ps {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  box-sizing: border-box;
+  padding: 9px 20px 16px 9px;
+  border-radius: 28px;
+}
+.dx .scf {
+  background: #ffffff;
+  border: 2px solid var(--fldb);
+}
+.dx .ps {
+  height: 100%;
+  background: rgba(255, 255, 255, 0.42);
+  border: 1.5px solid transparent;
+}
+.dx .scd .lg,
+.dx .ps .lg,
+.dx .scd .lg-tile,
+.dx .ps .lg-tile {
+  width: 46px;
+  height: 46px;
+}
+.dx .scd .pn,
+.dx .ps .pn {
+  padding-top: 3px;
+}
+.dx .scd .pa {
+  margin-top: 6px;
+}
+.dx .pst-off {
+  color: #8a1c1c;
+}
+/* status marks, each a different shape as well as a different word */
+.dx .pdot.d-off {
+  width: 8px;
+  height: 8px;
+  margin: 5.5px 1px 0;
+  border-radius: 1px;
+  transform: rotate(45deg);
+  background: #8a1c1c;
+}
+.dx .pdot.d-unk {
+  background: none;
+  border: 2px solid #3b4a52;
+}
+.dx .sdesc {
+  margin-top: 6px;
+  font-size: 16px;
+  line-height: 1.5;
+  color: #3b4a52;
+  text-wrap: pretty;
+}
+.dx .scta {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+}
+.dx .scta svg {
+  flex: none;
+}
+/* Pipeline chips: coming-soon systems under pillars.pipelineLabel; one description panel per line */
+.dx .pipe {
+  position: relative;
+}
+.dx .plbl {
+  margin: 0 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #3b4a52;
+}
+.dx .pdash {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1.5px dashed #3b4a52;
+}
+.dx .pul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dx .cli {
+  display: flex;
+  min-width: 0;
+}
+.dx button.chip {
+  display: inline-flex;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #1b2329;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.3;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.dx .csf {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 12px 0 14px;
+  border-radius: 999px;
+}
+.dx .cn {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dx .chev {
+  flex: none;
+}
+.dx .ctip {
+  position: absolute;
+  z-index: 6;
+  box-sizing: border-box;
+  width: max-content;
+  padding: 10px 14px 12px;
+  border-radius: 16px;
+  background: #1b2329;
+  color: #ffffff;
+  font-size: 14px;
+  line-height: 1.45;
+  font-weight: 600;
+  text-align: left;
+  box-shadow: 0 14px 30px -14px rgba(27, 35, 41, 0.6);
+}
+
+/* Node -> system flight light */
+.dx .fy {
+  position: absolute;
+  left: -7px;
+  top: -7px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--s) 55%, #1b2329),
+    0 0 20px 7px color-mix(in srgb, var(--a) 85%, transparent);
+  opacity: 0;
+}
+
+/* ── Hero (#top): the AI arc as a gateway ──────────────────────────────── */
+
+/* inline-size container: the hero's padding and min height follow the arc geometry (cqw = hero width) */
+.dx .htop {
+  position: relative;
+  overflow: hidden;
+  container-type: inline-size;
+}
+/* Halftone field: drifts with a mouse pointer (HeroArc); bleeds 12px past the edges */
+.dx .hdots {
+  position: absolute;
+  left: -12px;
+  right: -12px;
+  bottom: -12px;
+  height: 452px;
+  background-image: radial-gradient(var(--p) 2px, transparent 2.4px);
+  background-size: 16px 16px;
+  opacity: 0.5;
+  -webkit-mask-image: radial-gradient(ellipse at 50% 100%, #000 10%, transparent 66%);
+  mask-image: radial-gradient(ellipse at 50% 100%, #000 10%, transparent 66%);
+}
+/* One arc layer (svg + nodes) over the whole hero. The arc and the node positions are drawn from
+   these CSS twins of arcLayout (arc-geometry.ts), in container units, so the server render, the
+   no-JS page and the island all agree at any width and height: hydration moves nothing (CLS 0).
+   The island's px geometry only places labels, sizes nodes and draws the sweep, on the same arc.
+   A size container: 100cqw = the hero width, 100cqh = its height (the legs run to the bottom).
+   1280+ (the base): R = min(680, 46% W), apex A = 48, stroke 2.1% W in 16..30, nodes over +/-70deg. */
+.dx .arcl {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  --W: max(320px, 100cqw);
+  --cx: calc(var(--W) / 2);
+  --sw: round(clamp(16px, var(--W) * 0.021, 30px), 1px);
+  --R: min(680px, var(--W) * 0.46);
+  --A: 48px;
+  --span: 70deg;
+  /* legs: straight feet to the hero's bottom edge, plus a stroke (never shorter than a stroke) */
+  --E: max(var(--sw), 100cqh + var(--sw) - var(--A) - var(--R));
+  /* the H1 top line clears the arch where it crosses x = cx +/- min(380, W/2 - 24) (padTop) */
+  --pad: calc(
+    var(--A) + var(--R) * (1 - cos(asin(tan(atan2(min(380px, var(--W) / 2 - 24px), var(--R)))))) + var(--sw) / 2 + 14px
+  );
+  /* The arc is a <rect> rounded into an arch (rx = ry = R): its outline starts at the apex and runs
+     clockwise; its bottom half lies below the hero (clipped). The drawn dash starts at the left foot
+     (o back from the apex) and is L long, over a P-long outline: the comp's path, foot to foot. */
+  --P: calc(2 * pi * var(--R) + 2 * var(--E));
+  --L: calc(pi * var(--R) + 2 * var(--E));
+  --o: calc(pi * var(--R) / 2 + var(--E));
+}
+.dx .arc {
+  x: calc(var(--cx) - var(--R));
+  y: var(--A);
+  width: calc(2 * var(--R));
+  height: calc(2 * var(--R) + var(--E));
+  rx: var(--R);
+  ry: var(--R);
+  stroke-width: var(--sw);
+}
+.dx .arcs {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.dx .arct {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+.dx .node {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+/* A node sits at angle phi = span * t (t in -1..1, inline) on the arc; it settles in from 30% of the
+   way to the text */
+.dx .arcl .node {
+  --phi: calc(var(--span) * var(--t, 0));
+  left: calc(var(--cx) + sin(var(--phi)) * var(--R));
+  top: calc(var(--A) + var(--R) - cos(var(--phi)) * var(--R));
+  --dx: calc(sin(var(--phi)) * var(--R) * -0.3);
+  --dy: calc((var(--pad) + 120px - var(--A) - var(--R) + cos(var(--phi)) * var(--R)) * 0.3);
+}
+.dx .halo {
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2.5px solid color-mix(in srgb, #ffffff 65%, var(--a));
+  background: rgba(255, 255, 255, 0.12);
+  opacity: 0;
+  pointer-events: none;
+}
+.dx .nb {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.dx .nd {
+  display: block;
+  box-sizing: border-box;
+  border-radius: 50%;
+}
+.dx .ndot {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  border-radius: 50%;
+}
+.dx .tip {
+  position: absolute;
+  left: 0;
+  z-index: 1;
+  white-space: nowrap;
+  background: #ffffff;
+  color: #1b2329;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 700;
+  pointer-events: none;
+  box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.5);
+}
+.dx .tipd {
+  display: block;
+  width: max-content;
+  max-width: 240px;
+  margin-top: 2px;
+  white-space: normal;
+  font-weight: 600;
+  color: #3b4a52;
+}
+/* Before the island measures, each band shows its own fallback arc */
+.dx .arcb {
+  display: none;
+}
+
+/* The hero content, in normal flow (longer CMS copy grows the hero). padding-top clears the arch
+   and min-height follows it: the CSS twins of arcLayout's padTop / minHeight (arc-geometry.ts),
+   exact below 1280; at 1280+ the arch's shoulder (a square root) is a two-chord fit within 0.5px. */
+.dx .hin {
+  position: relative;
+  z-index: 2;
+  box-sizing: border-box;
+  padding: 197px 24px 72px;
+  padding-top: max(214.54px - (100cqw - 1280px) * 0.1165, 200.56px - (100cqw - 1400px) * 0.0951, 193.11px);
+  padding-top: round(max(214.54px - (100cqw - 1280px) * 0.1165, 200.56px - (100cqw - 1400px) * 0.0951, 193.11px), 1px);
+  min-height: calc(48px + min(680px, 46cqw) * 0.92);
+  min-height: round(48px + min(680px, 46cqw) * 0.92, 1px);
+}
+.dx .hbox {
+  max-width: 960px;
+  margin: 0 auto;
+  text-align: center;
+}
+/* H1 = hero.statement; size capped at 52 so the hero form ends above a 1440x900 fold */
+.dx .h1 {
+  margin: 0 auto;
+  max-width: 760px;
+  font-size: clamp(34px, 2vw + 23px, 52px);
+  line-height: 1.06;
+  font-weight: 900;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.dx .hsub {
+  margin: 12px auto 0;
+  max-width: 580px;
+  font-size: clamp(16px, 0.2vw + 15px, 18px);
+  line-height: 1.6;
+  letter-spacing: 0.005em;
+  color: #c9d6da;
+  text-wrap: pretty;
+}
+.dx .hsub strong {
+  font-weight: 700;
+  color: #ffffff;
+}
+.dx .hdot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 10px;
+  border-radius: 50%;
+  background: var(--a);
+  vertical-align: middle;
+}
+/* Status line = the arc's legend; each mark is drawn like its node */
+.dx .hleg {
+  margin: 10px auto 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 18px;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+}
+.dx .lgi {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.dx .mk {
+  flex: none;
+  box-sizing: border-box;
+  border-radius: 50%;
+  width: 12px;
+  height: 12px;
+}
+.dx .mk-on {
+  background: #ffffff;
+}
+.dx .mk-off {
+  background: linear-gradient(135deg, transparent 40%, #ffffff 40% 60%, transparent 60%) #1b2329;
+  border: 2px solid #ffffff;
+}
+.dx .mk-unk {
+  background: #1b2329;
+  border: 2px dashed #ffffff;
+}
+.dx .mk-soon {
+  width: 10px;
+  height: 10px;
+  margin: 1px;
+  background: #1b2329;
+  border: 2px solid color-mix(in srgb, #ffffff 70%, #1b2329);
+}
+.dx .mk-rule {
+  width: 1px;
+  height: 14px;
+  border-radius: 0;
+  background: #5e747a;
+}
+
+/* Signed in: the visitor's own systems (#your-systems) */
+.dx .mine {
+  box-sizing: border-box;
+  padding: 18px 18px 20px;
+  border-radius: 32px;
+  background: #ffffff;
+  color: #1b2329;
+  text-align: left;
+}
+.dx .mine-hd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 16px;
+  padding: 0 6px;
+}
+.dx .mine-h {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.dx .mine-all {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #1b2329;
+}
+.dx .mine-ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 10px;
+}
+.dx .mli {
+  display: grid;
+}
+.dx .pill {
+  display: grid;
+  border-radius: 999px;
+  color: #1b2329;
+  text-decoration: none;
+}
+.dx .pills {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  box-sizing: border-box;
+  padding: 7px 18px 7px 7px;
+  border-radius: 999px;
+}
+.dx .pill .pills {
+  background: var(--fldbg);
+  border: 2px solid var(--fldb);
+}
+/* offline: flat and inert (no edge, no arrow, no lift) */
+.dx .pstill {
+  background: var(--sage);
+  color: #1b2329;
+}
+.dx .lg {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 7px;
+  border-radius: 50%;
+  border: 1px solid var(--line2);
+  background: #ffffff;
+  object-fit: contain;
+}
+.dx .lg-tile {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 800;
+}
+/* a logo hides its tile until it fails to load (the island then sets img[hidden]) */
+.dx .lg + .lg-tile {
+  display: none;
+}
+.dx .lg[hidden] + .lg-tile {
+  display: flex;
+}
+.dx .pn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.dx .pnm {
+  font-size: 18px;
+  line-height: 1.3;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.dx .pst {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #3b4a52;
+}
+.dx .psw {
+  text-wrap: balance;
+}
+.dx .pdot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-top: 5px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: #1b2329;
+}
+.dx .pa {
+  flex: none;
+}
+.dx .mine-none {
+  margin: 6px 6px 4px;
+  font-size: 16px;
+  line-height: 1.5;
+  color: #3b4a52;
+}
+.dx .mnote {
+  gap: 0 8px;
+  font-size: 16px;
+}
+/* Node -> system flight: the light's box (its four dots are .fy) */
+.dx .fly {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 30;
+  pointer-events: none;
+}
+
+/* ── Header ────────────────────────────────────────────────────────────── */
+
+.dx .hdr {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: 80px;
+  background: rgba(27, 35, 41, 0.94);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.dx .hdr-in {
+  max-width: 1328px;
+  height: 100%;
+  margin: 0 auto;
+  padding: 0 56px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dx .brand {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: none;
+  color: #ffffff;
+}
+.dx .lock {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.dx .desc,
+.dx .fdesc {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: #c9d6da;
+  white-space: nowrap;
+}
+.dx .hnav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.dx .navl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #c9d6da;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.dx .ni {
+  display: none;
+}
+.dx .sib {
+  margin-left: 8px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 24px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #1b2329;
+  font-size: 16px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+/* ── Footer ────────────────────────────────────────────────────────────── */
+
+.dx .ftr {
+  position: relative;
+  overflow: hidden;
+  background: #1b2329;
+}
+.dx .farc {
+  position: absolute;
+  right: 56px;
+  bottom: -40px;
+  opacity: 0.9;
+}
+.dx .fsec {
+  position: relative;
+  max-width: 1328px;
+  margin: 0 auto;
+  padding: 44px 56px;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px 32px;
+}
+.dx .flock {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px;
+}
+.dx .copy {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 24px;
+  font-size: 14px;
+  color: #c9d6da;
+}
+.dx .fhelp {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+}
+.dx .flnk {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #ffffff;
+}
+.dx .flnk-mail {
+  overflow-wrap: anywhere;
+}
+.dx .flnk-dim {
+  color: #c9d6da;
+}
+
+/* ── Hover (pointer devices only) ──────────────────────────────────────── */
+
+@media (hover: hover) {
+  .dx .nb:hover .nd {
+    transform: scale(1.3);
+  }
+  .dx .chip:hover .sf,
+  .dx .navl:hover {
+    color: #ffffff !important;
+    text-decoration: underline !important;
+    text-underline-offset: 6px;
+    text-decoration-thickness: 2px !important;
+  }
+  .dx .sib:hover {
+    background: color-mix(in srgb, var(--a) 20%, #ffffff) !important;
+  }
+  .dx form button[type='submit']:not([aria-disabled='true']):hover {
+    filter: brightness(0.88);
+  }
+  .dx .pill:hover .sf,
+  .dx .chip:hover .sf {
+    transform: translateY(-2px);
+  }
+  .dx a.pill:hover .sf {
+    box-shadow: 0 12px 26px -16px rgba(27, 35, 41, 0.5);
+  }
+  .dx a.pill:hover .pa {
+    transform: translate(2px, -2px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dx:not(.rm) .prs:not([aria-disabled='true']):active {
+    transform: scale(0.98);
+  }
+}
+
+/* ── Breakpoints ───────────────────────────────────────────────────────── */
+
+@media (min-width: 640px) {
+  .dx .fbar {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+    gap: 12px 14px;
+    padding: 22px 24px 24px;
+    border-radius: 34px;
+  }
+  .dx .fbar textarea.fld {
+    min-height: 80px;
+  }
+  .dx .fbar > .fh,
+  .dx .fbar > .f3,
+  .dx .fbar > .fa {
+    grid-column: 1/-1;
+  }
+  .dx .fa {
+    display: flex;
+    justify-content: flex-end;
+  }
+  .dx .fa > button {
+    width: auto;
+  }
+  .dx .scard {
+    padding: 22px 30px;
+    border-radius: 44px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .dx .fw {
+    max-width: 920px;
+  }
+  .dx .fbar {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.5fr) auto;
+    padding: 22px 28px 24px 32px;
+    border-radius: 40px;
+  }
+  .dx .fbar textarea.fld {
+    min-height: 48px;
+    height: 48px;
+    padding: 11px 16px;
+    field-sizing: content;
+    max-height: 168px;
+  }
+  @supports (field-sizing: content) {
+    .dx .fbar textarea.fld {
+      height: auto;
+      resize: none;
+    }
+  }
+  .dx .fbar > .fh {
+    grid-column: auto;
+    align-self: start;
+    max-width: 9em;
+    margin-top: 30px;
+    padding-right: 6px;
+  }
+  .dx .fbar > .f2 {
+    grid-column: 3/5;
+  }
+  .dx .fbar > .f3 {
+    grid-column: 1/4;
+  }
+  .dx .fbar > .fa {
+    grid-column: 4;
+    align-self: start;
+    margin-top: 22px;
+  }
+}
+
+@media (max-width: 1023px) {
+  .dx .row {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .dx .sec {
+    padding-left: 24px !important;
+    padding-right: 24px !important;
+  }
+  .dx .farc {
+    width: 150px;
+    height: 75px;
+    right: 16px !important;
+    bottom: -24px !important;
+  }
+  .dx .fsec {
+    padding-bottom: 88px !important;
+  }
+}
+
+@media (max-width: 639px) {
+  html:has(.dx) {
+    scroll-padding-top: 80px;
+  }
+  .dx .hdr {
+    height: 64px;
+  }
+  .dx .hdr .wm {
+    width: 53px;
+    height: 21px;
+  }
+  .dx .desc {
+    display: none;
+  }
+  .dx .navl {
+    padding: 0 6px !important;
+    font-size: 15px !important;
+  }
+  .dx .sib {
+    margin-left: 2px !important;
+    padding: 0 12px !important;
+  }
+  .dx .sec {
+    padding-left: 20px !important;
+    padding-right: 20px !important;
+  }
+  .dx .sp {
+    padding: 64px 0 72px !important;
+  }
+  .dx .plist {
+    gap: 8px !important;
+  }
+  .dx .copy {
+    margin-left: 0 !important;
+    flex-basis: 100%;
+  }
+  .dx .rail,
+  .dx .rh {
+    bottom: 72px !important;
+  }
+  .dx .lsep {
+    display: none;
+  }
+  .dx .rh::after {
+    width: 10px;
+    height: 10px;
+    left: -5px;
+    bottom: -5px;
+    box-shadow:
+      0 0 0 2px var(--rc),
+      0 0 10px 3px var(--rc0);
+  }
+  .dx .rn i {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--rc0) 40%, transparent);
+  }
+}
+
+@media (max-width: 799px) {
+  .dx .lsepw {
+    display: none;
+  }
+}
+
+@media (max-height: 500px) {
+  .dx .hdr {
+    height: 64px;
+  }
+  html:has(.dx) {
+    scroll-padding-top: 80px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .dx .fsec {
+    padding-right: 340px !important;
+  }
+}
+
+@media (max-width: 419px) {
+  .dx .hdr .sec {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+  }
+  .dx .navl {
+    padding: 0 3px !important;
+  }
+  .dx .sib {
+    padding: 0 10px !important;
+  }
+}
+
+/* Below 380px the Systems/Contact jump links become 44px icon links; their label text stays as the accessible name */
+@media (max-width: 379px) {
+  .dx .hdr nav {
+    gap: 0 !important;
+  }
+  .dx .navl {
+    width: 44px;
+    justify-content: center;
+    padding: 0 !important;
+  }
+  .dx .navl .ni {
+    display: block;
+  }
+  .dx .navl .nl {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .dx .sib {
+    padding: 0 10px !important;
+    font-size: 15px !important;
+  }
+  .dx #your-systems {
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+  .dx #your-systems .sf,
+  .dx #your-systems li > div {
+    gap: 10px !important;
+    padding-right: 14px !important;
+  }
+}
+
+/* ── Hero bands (the arc island's isPhoneLayout and width bands) ────────── */
+
+/* The rail's twins follow the same bands: below 1280 the legs sit half a stroke in; the section's
+   side padding is 56 / 24 (< 1024) / 20 (< 640); phones: no legs, rails 10px in, thinner */
+@media (max-width: 1279px) {
+  .dx .sys {
+    --R: min(680px, var(--W) * 0.5 - var(--sw) / 2);
+  }
+}
+@media (max-width: 1023px) {
+  .dx .sys {
+    --cl: 24px;
+  }
+}
+@media (max-width: 639px) {
+  .dx .sys {
+    --cl: 20px;
+  }
+}
+@media (max-width: 767px), (max-height: 499px) and (max-width: 1279px) {
+  .dx .sys {
+    --rx: 10px;
+    --rw: 2px;
+    --nd: 11px;
+  }
+  .dx .rstub {
+    display: none;
+  }
+}
+
+@media (min-width: 1280px) {
+  .dx .arcb-d {
+    display: block;
+  }
+}
+@media (max-width: 1279px) {
+  .dx .arcb-w {
+    display: block;
+  }
+  /* 768-1279: R = 50% - stroke/2 (the whole stroke shows), apex 72 (1024+) or 64 */
+  .dx .arcl {
+    --R: min(680px, var(--W) * 0.5 - var(--sw) / 2);
+    --A: 72px;
+    --pad: calc(var(--A) + var(--R) * 0.25 + 34px);
+  }
+  /* 768-1279: a wider arch; padTop = A + R * .25 + 34 (1024+) or .3 (768-1023), R = 50% - stroke/2 */
+  .dx .hin {
+    padding-top: calc(106px + min(680px, 50cqw - clamp(16px, 2.1cqw, 30px) / 2) * 0.25);
+    padding-top: round(106px + min(680px, 50cqw - clamp(16px, 2.1cqw, 30px) / 2) * 0.25, 1px);
+    min-height: calc(72px + min(680px, 50cqw - clamp(16px, 2.1cqw, 30px) / 2) * 0.92);
+    min-height: round(72px + min(680px, 50cqw - clamp(16px, 2.1cqw, 30px) / 2) * 0.92, 1px);
+  }
+}
+@media (max-width: 1023px) {
+  .dx .arcb-w {
+    display: none;
+  }
+  .dx .arcb-t {
+    display: block;
+  }
+  .dx .arcl {
+    --A: 64px;
+    --pad: calc(var(--A) + var(--R) * 0.3 + 34px);
+  }
+  .dx .hin {
+    padding-top: calc(98px + min(680px, 50cqw - clamp(16px, 2.1cqw, 30px) / 2) * 0.3);
+    padding-top: round(98px + min(680px, 50cqw - clamp(16px, 2.1cqw, 30px) / 2) * 0.3, 1px);
+    min-height: calc(64px + min(680px, 50cqw - clamp(16px, 2.1cqw, 30px) / 2) * 0.92);
+    min-height: round(64px + min(680px, 50cqw - clamp(16px, 2.1cqw, 30px) / 2) * 0.92, 1px);
+  }
+}
+/* Phones (< 768, or a short landscape window below 1280): a shallow crown arc above the text */
+@media (max-width: 767px), (max-height: 499px) and (max-width: 1279px) {
+  .dx .arcb-t,
+  .dx .arcb-w {
+    display: none;
+  }
+  .dx .arcb-m {
+    display: block;
+  }
+  /* The crown: a chord c = W - 32 at sag 40..60 (11% of c) under the apex A = 46, so
+     R = c^2 / 8sag + sag/2, and the arc spans +/-h0 with tan(h0/2) = 2sag/c. CSS cannot divide lengths
+     or turn an angle into a number, so a / b is tan(atan2(a, b)) and h0 (radians) is 2 atan(u) by
+     its series (u <= .28: 5 terms are exact to 1e-7). Nodes span +/-asin((c/2 - 14) / R). */
+  .dx .arcl {
+    --sw: 10px;
+    --A: 46px;
+    --c: calc(var(--W) - 32px);
+    --sag: clamp(40px, var(--c) * 0.11, 60px);
+    --R: calc(var(--c) * tan(atan2(var(--c), 8 * var(--sag))) + var(--sag) / 2);
+    --span: asin(tan(atan2(var(--c) / 2 - 14px, var(--R))));
+    --u: tan(atan2(2 * var(--sag), var(--c)));
+    --h0: calc(2 * (var(--u) - pow(var(--u), 3) / 3 + pow(var(--u), 5) / 5 - pow(var(--u), 7) / 7 + pow(var(--u), 9) / 9));
+    --E: var(--sw);
+    --L: calc(2 * var(--R) * var(--h0));
+    --o: calc(var(--R) * var(--h0));
+    --pad: calc(var(--A) + var(--sag) + 10px);
+  }
+  .dx .hin {
+    padding: 96px 20px 40px;
+    padding-top: calc(56px + clamp(40px, (100cqw - 32px) * 0.11, 60px));
+    padding-top: round(56px + clamp(40px, (100cqw - 32px) * 0.11, 60px), 1px);
+    min-height: 0;
+  }
+}
+
+/* ── Reduced motion: static and complete (last, so it wins) ────────────── */
+
+.dx.rm *,
+.dx.rm *::before {
+  animation: none !important;
+  transition: none !important;
+}
+.dx.rm .sf,
+.dx.rm .pa {
+  transform: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dx *,
+  .dx *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+  .dx .sf,
+  .dx .pa {
+    transform: none !important;
+  }
+}

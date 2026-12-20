@@ -1,0 +1,501 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, act, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { axe } from 'jest-axe'
+import type { ContactState } from '@/lib/actions/contact'
+import { CONTACT_CONTENT_DEFAULTS } from '@/lib/validations/content'
+import { CONTACT_HONEYPOT_FIELD } from '@/lib/validations/contact-limits'
+import ContactForm, { type ContactFormProps } from './ContactForm'
+
+// The real useActionState runs; only the server action is replaced
+const action = vi.fn<(prev: ContactState, formData: FormData) => Promise<ContactState>>()
+vi.mock('@/lib/actions/contact', () => ({
+  submitContactAction: (prev: ContactState, formData: FormData) => action(prev, formData),
+}))
+
+const form = CONTACT_CONTENT_DEFAULTS.form
+const E = form.errors
+
+function deferred() {
+  let resolve!: (state: ContactState) => void
+  const promise = new Promise<ContactState>((r) => {
+    resolve = r
+  })
+  return { promise, resolve }
+}
+
+type Options = Partial<Omit<ContactFormProps, 'copy'>> & { copy?: Partial<ContactFormProps['copy']> }
+
+function renderForm({ copy, ...props }: Options = {}) {
+  return render(
+    <ContactForm
+      source="closing"
+      idPrefix="c"
+      variant="closing"
+      copy={{ form, replyTime: '', privacyUrl: '', contactEmail: undefined, ...copy }}
+      {...props}
+    />,
+  )
+}
+
+async function fillValid(user: ReturnType<typeof userEvent.setup>, p = 'c') {
+  await user.type(document.getElementById(`${p}-name`)!, 'Ann Lee')
+  await user.type(document.getElementById(`${p}-email`)!, 'ann@example.com')
+  await user.type(document.getElementById(`${p}-message`)!, 'We need access for our team.')
+}
+
+const submitButton = () => screen.getByRole('button', { name: /send to dxt|sending|try again/i })
+
+beforeEach(() => {
+  action.mockReset()
+})
+
+describe('ContactForm', () => {
+  describe('markup', () => {
+    it('hero: the #talk heading names the bar form, with h- ids', () => {
+      renderForm({ source: 'hero', idPrefix: 'h', variant: 'hero' })
+      const heading = screen.getByRole('heading', { level: 2, name: 'Talk to DxT' })
+      expect(heading).toHaveAttribute('id', 'talk')
+      expect(screen.getByRole('form', { name: 'Talk to DxT' })).toHaveClass('fbar')
+      expect(screen.getByLabelText(/^Name/)).toHaveAttribute('id', 'h-name')
+      expect(screen.getByLabelText(/^Work email/)).toHaveAttribute('id', 'h-email')
+      expect(screen.getByLabelText(/^What do you need/)).toHaveAttribute('id', 'h-message')
+    })
+
+    it('closing: the form is named by #contact-h and has no heading of its own', () => {
+      const { container } = renderForm()
+      expect(container.querySelector('form')).toHaveAttribute('aria-labelledby', 'contact-h')
+      expect(screen.queryByRole('heading')).not.toBeInTheDocument()
+      expect(screen.getByLabelText(/^Name/)).toHaveAttribute('id', 'c-name')
+    })
+
+    it('sets the length limits, autocomplete and required on the fields', () => {
+      renderForm()
+      const name = screen.getByLabelText(/^Name/)
+      const email = screen.getByLabelText(/^Work email/)
+      const message = screen.getByLabelText(/^What do you need/)
+      expect(name).toHaveAttribute('maxLength', '100')
+      expect(email).toHaveAttribute('maxLength', '255')
+      expect(message).toHaveAttribute('maxLength', '5000')
+      expect(name).toHaveAttribute('autocomplete', 'name')
+      expect(email).toHaveAttribute('type', 'email')
+      for (const field of [name, email, message]) expect(field).toBeRequired()
+    })
+
+    it('posts a hidden source and a honeypot that people, autofill and assistive tech skip', () => {
+      const { container } = renderForm({ source: 'hero', idPrefix: 'h', variant: 'hero' })
+      expect(container.querySelector('input[type=hidden][name=source]')).toHaveValue('hero')
+      expect(container.querySelector('input[name=company]')).toBeNull()
+      const trap = container.querySelector(`input[name=${CONTACT_HONEYPOT_FIELD}]`)!
+      expect(trap).toHaveAttribute('tabindex', '-1')
+      // not a profile autocomplete token, and password managers are told to skip it
+      expect(trap).toHaveAttribute('autocomplete', 'new-password')
+      expect(trap).toHaveAttribute('data-1p-ignore')
+      expect(trap).toHaveAttribute('data-lpignore', 'true')
+      expect(trap).toHaveAttribute('data-bwignore')
+      // display:none (the hidden attribute), which autofill does not fill
+      expect(trap.parentElement).toHaveAttribute('hidden')
+    })
+
+    it('turns off browser validation bubbles (errors are drawn inline)', () => {
+      const { container } = renderForm()
+      expect(container.querySelector('form')).toHaveAttribute('novalidate')
+    })
+  })
+
+  describe('notes', () => {
+    it('hides the reply note while contact.replyTime is empty', () => {
+      renderForm({ source: 'hero', idPrefix: 'h', variant: 'hero' })
+      expect(screen.getByText('* Required')).toBeInTheDocument()
+      expect(screen.queryByText(/We reply within/)).not.toBeInTheDocument()
+    })
+
+    it('shows the reply note with the reply time filled in', () => {
+      renderForm({ copy: { replyTime: '2 working days' } })
+      expect(screen.getByText('We reply within 2 working days.')).toBeInTheDocument()
+    })
+
+    it('shows the privacy lead and link only with both a URL and link text', () => {
+      const { unmount } = renderForm({
+        copy: { privacyUrl: 'https://dxt.example/privacy', form: { ...form, privacyLinkText: 'Privacy policy' } },
+      })
+      expect(screen.getByText(/How we use your details:/)).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', 'https://dxt.example/privacy')
+      unmount()
+
+      renderForm({ copy: { privacyUrl: 'https://dxt.example/privacy' } }) // link text '' (seed)
+      expect(screen.queryByText(/How we use your details/)).not.toBeInTheDocument()
+    })
+
+    it.each(['javascript:alert(1)', '//evil.example/privacy'])(
+      'hides the privacy line when the URL fails the CMS link rule (%s)',
+      (privacyUrl) => {
+        renderForm({ copy: { privacyUrl, form: { ...form, privacyLinkText: 'Privacy policy' } } })
+        expect(screen.queryByRole('link', { name: 'Privacy policy' })).not.toBeInTheDocument()
+        expect(screen.queryByText(/How we use your details/)).not.toBeInTheDocument()
+      },
+    )
+
+    it('hides the privacy line when the URL is empty', () => {
+      renderForm({ copy: { form: { ...form, privacyLinkText: 'Privacy policy' } } })
+      expect(screen.queryByRole('link', { name: 'Privacy policy' })).not.toBeInTheDocument()
+    })
+
+    it('closing: draws no notes line when the reply and privacy lines are both hidden', () => {
+      const { container } = renderForm()
+      expect(container.querySelector('.fnote')).not.toBeInTheDocument()
+      // the required note sits inside the card instead
+      expect(within(container.querySelector('form')!).getByText('* Required')).toBeInTheDocument()
+    })
+  })
+
+  describe('client validation', () => {
+    it('an empty submit shows every inline error, focuses Name and never calls the action', async () => {
+      const user = userEvent.setup()
+      renderForm()
+      await user.click(submitButton())
+
+      const name = screen.getByLabelText(/^Name/)
+      expect(name).toHaveAttribute('aria-invalid', 'true')
+      expect(name).toHaveAttribute('aria-describedby', 'c-name-err')
+      expect(document.getElementById('c-name-err')).toHaveTextContent(E.name)
+      expect(document.getElementById('c-email-err')).toHaveTextContent(E.emailEmpty)
+      expect(document.getElementById('c-message-err')).toHaveTextContent(E.message)
+      await waitFor(() => expect(name).toHaveFocus())
+      expect(action).not.toHaveBeenCalled()
+    })
+
+    it('rejects a malformed email and a message under 10 characters, focusing the first', async () => {
+      const user = userEvent.setup()
+      renderForm()
+      await user.type(screen.getByLabelText(/^Name/), 'Ann')
+      await user.type(screen.getByLabelText(/^Work email/), 'ann@example')
+      await user.type(screen.getByLabelText(/^What do you need/), 'Too short')
+      await user.click(submitButton())
+
+      expect(screen.getByLabelText(/^Name/)).toHaveAttribute('aria-invalid', 'false')
+      expect(document.getElementById('c-email-err')).toHaveTextContent(E.emailFormat)
+      expect(document.getElementById('c-message-err')).toHaveTextContent(E.message)
+      await waitFor(() => expect(screen.getByLabelText(/^Work email/)).toHaveFocus())
+      expect(action).not.toHaveBeenCalled()
+    })
+
+    it('treats whitespace-only fields as empty', async () => {
+      const user = userEvent.setup()
+      renderForm()
+      await user.type(screen.getByLabelText(/^Name/), '   ')
+      await user.click(submitButton())
+      expect(document.getElementById('c-name-err')).toHaveTextContent(E.name)
+      expect(action).not.toHaveBeenCalled()
+    })
+
+    it('clears a message as soon as the field is fixed', async () => {
+      const user = userEvent.setup()
+      renderForm()
+      await user.click(submitButton())
+      expect(document.getElementById('c-name-err')).toBeInTheDocument()
+      await user.type(screen.getByLabelText(/^Name/), 'A')
+      expect(document.getElementById('c-name-err')).not.toBeInTheDocument()
+      expect(screen.getByLabelText(/^Name/)).not.toHaveAttribute('aria-describedby')
+    })
+
+    it('checks a field on blur once it has been typed in (not before)', async () => {
+      const user = userEvent.setup()
+      renderForm()
+      await user.click(screen.getByLabelText(/^Work email/))
+      await user.tab()
+      expect(document.getElementById('c-email-err')).not.toBeInTheDocument()
+
+      await user.type(screen.getByLabelText(/^Work email/), 'ann@')
+      await user.tab()
+      expect(document.getElementById('c-email-err')).toHaveTextContent(E.emailFormat)
+    })
+  })
+
+  describe('sending', () => {
+    it('posts the fields, source and honeypot once; the button is aria-disabled and says Sending…', async () => {
+      const user = userEvent.setup()
+      const pending = deferred()
+      action.mockReturnValueOnce(pending.promise)
+      renderForm()
+      await fillValid(user)
+      await user.click(submitButton())
+
+      await waitFor(() => expect(submitButton()).toHaveAttribute('aria-disabled', 'true'))
+      expect(submitButton()).toHaveTextContent(form.sending)
+      expect(submitButton()).not.toBeDisabled() // focus stays on it
+      expect(screen.getByLabelText(/^Name/)).toHaveAttribute('readonly')
+      expect(screen.getByLabelText(/^Name/)).toHaveAttribute('aria-disabled', 'true')
+      expect(document.querySelector('[aria-live=polite]')).toHaveTextContent(form.sending)
+
+      // Clicks and Enter while sending are ignored
+      await user.click(submitButton())
+      await user.type(screen.getByLabelText(/^Name/), '{Enter}')
+      expect(action).toHaveBeenCalledTimes(1)
+
+      const data = action.mock.calls[0][1]
+      expect(data.get('name')).toBe('Ann Lee')
+      expect(data.get('email')).toBe('ann@example.com')
+      expect(data.get('message')).toBe('We need access for our team.')
+      expect(data.get('source')).toBe('closing')
+      expect(data.get(CONTACT_HONEYPOT_FIELD)).toBe('')
+
+      await act(async () => pending.resolve({ status: 'error', values: { name: 'Ann Lee', email: 'ann@example.com', message: 'We need access for our team.' } }))
+    })
+  })
+
+  describe('sent', () => {
+    const sentValues = { name: 'Ann Lee', email: 'ann@example.com', message: 'We need access for our team.' }
+
+    async function send(options: Options = {}, result: ContactState = { status: 'success', values: sentValues }) {
+      const user = userEvent.setup()
+      action.mockResolvedValueOnce(result)
+      const utils = renderForm(options)
+      await fillValid(user, options.idPrefix ?? 'c')
+      await user.click(submitButton())
+      const card = await screen.findByRole('group')
+      return { user, card, ...utils }
+    }
+
+    it('replaces the form with the sent card and focuses it', async () => {
+      const { card } = await send()
+      expect(card).toHaveAttribute('id', 'c-sent')
+      expect(card).toHaveAttribute('aria-labelledby', 'c-sent-t')
+      expect(card).toHaveAccessibleName("Thanks, Ann Lee. Your message is with the DxT team.")
+      expect(screen.queryByRole('form')).not.toBeInTheDocument()
+      await waitFor(() => expect(card).toHaveFocus())
+      expect(card.querySelector('.ck')).toBeInTheDocument()
+    })
+
+    it('hero: the card is #h-sent', async () => {
+      const { card } = await send({ source: 'hero', idPrefix: 'h', variant: 'hero' })
+      expect(card).toHaveAttribute('id', 'h-sent')
+      await waitFor(() => expect(card).toHaveFocus())
+    })
+
+    it('says when we reply once contact.replyTime is set', async () => {
+      const { card } = await send({ copy: { replyTime: '2 working days' } })
+      expect(card).toHaveTextContent("We'll reply to ann@example.com within 2 working days.")
+    })
+
+    it('uses sentTitleNoName and sentBodyNoEmail when the echoed values are empty', async () => {
+      const { card } = await send(
+        { copy: { replyTime: '2 working days' } },
+        { status: 'success', values: { name: '', email: '', message: '' } },
+      )
+      expect(card).toHaveAccessibleName(
+        "Thanks. Your message is with the DxT team. We'll reply to the email you gave within 2 working days.",
+      )
+    })
+
+    it('dispatches a bubbling dx:sent event with the source', async () => {
+      const onSent = vi.fn()
+      document.addEventListener('dx:sent', onSent)
+      await send({ source: 'hero', idPrefix: 'h', variant: 'hero' })
+      document.removeEventListener('dx:sent', onSent)
+      expect(onSent).toHaveBeenCalledTimes(1)
+      expect((onSent.mock.calls[0][0] as CustomEvent).detail).toEqual({ source: 'hero' })
+    })
+
+    it('"Send another message" brings back an empty form and focuses Name', async () => {
+      const { user } = await send()
+      await user.click(screen.getByRole('button', { name: form.sendAnother }))
+      const name = screen.getByLabelText(/^Name/)
+      expect(name).toHaveValue('')
+      expect(screen.getByLabelText(/^Work email/)).toHaveValue('')
+      expect(screen.getByLabelText(/^What do you need/)).toHaveValue('')
+      expect(submitButton()).toHaveTextContent(form.submit)
+      await waitFor(() => expect(name).toHaveFocus())
+    })
+
+    it('keeps the slot at its exact sending height while the card shows (no layout jump), until Send another', async () => {
+      const real = HTMLElement.prototype.getBoundingClientRect
+      const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        return this.classList.contains('light') ? new DOMRect(0, 0, 300, 421.625) : real.call(this)
+      })
+      const { user, container } = await send()
+      const slot = container.querySelector<HTMLElement>('.light')!
+      // fractional, not rounded: a rounded-up slot would grow the hero by a pixel
+      expect(slot.style.minHeight).toBe('421.625px')
+      expect(slot).toHaveClass('fslot-sent')
+      await user.click(screen.getByRole('button', { name: form.sendAnother }))
+      expect(slot.style.minHeight).toBe('')
+      spy.mockRestore()
+    })
+
+    it('announces the send instead of moving focus when the visitor has moved on', async () => {
+      const user = userEvent.setup()
+      const pending = deferred()
+      action.mockReturnValueOnce(pending.promise)
+      render(
+        <>
+          <button type="button">Elsewhere</button>
+          <ContactForm source="closing" idPrefix="c" variant="closing" copy={{ form, replyTime: '', privacyUrl: '' }} />
+        </>,
+      )
+      await fillValid(user)
+      await user.click(submitButton())
+      screen.getByRole('button', { name: 'Elsewhere' }).focus()
+      await act(async () => pending.resolve({ status: 'success', values: sentValues }))
+
+      expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus()
+      expect(document.querySelector('[aria-live=polite]')).toHaveTextContent(
+        'Thanks, Ann Lee. Your message is with the DxT team.',
+      )
+    })
+  })
+
+  describe('server results', () => {
+    async function submitWith(result: ContactState, options: Options = {}) {
+      const user = userEvent.setup()
+      action.mockResolvedValueOnce(result)
+      renderForm(options)
+      await fillValid(user)
+      await user.click(submitButton())
+      await waitFor(() => expect(submitButton()).toHaveAttribute('aria-disabled', 'false'))
+      return user
+    }
+
+    it('maps server error keys to the CMS copy and focuses the first invalid field', async () => {
+      await submitWith({
+        status: 'invalid',
+        fieldErrors: { email: 'invalidEmail', message: 'tooShort' },
+        values: { name: 'Ann Lee', email: 'ann@bad', message: 'short' },
+      })
+      expect(document.getElementById('c-name-err')).not.toBeInTheDocument()
+      expect(document.getElementById('c-email-err')).toHaveTextContent(E.emailFormat)
+      expect(document.getElementById('c-message-err')).toHaveTextContent(E.message)
+      await waitFor(() => expect(screen.getByLabelText(/^Work email/)).toHaveFocus())
+      // the fields are refilled from the echoed values
+      expect(screen.getByLabelText(/^Work email/)).toHaveValue('ann@bad')
+      expect(screen.getByLabelText(/^What do you need/)).toHaveValue('short')
+    })
+
+    it('maps required to each field’s empty copy and tooLong to the field’s own copy', async () => {
+      await submitWith({
+        status: 'invalid',
+        fieldErrors: { name: 'tooLong', email: 'required', message: 'tooLong' },
+        values: { name: 'x', email: '', message: 'y' },
+      })
+      expect(document.getElementById('c-name-err')).toHaveTextContent(E.name)
+      expect(document.getElementById('c-email-err')).toHaveTextContent(E.emailEmpty)
+      expect(document.getElementById('c-message-err')).toHaveTextContent(E.message)
+    })
+
+    it('error with a contact email: the sentence links the address; the button says Try again', async () => {
+      await submitWith(
+        { status: 'error', values: { name: 'Ann Lee', email: 'ann@example.com', message: 'We need access for our team.' } },
+        { copy: { contactEmail: 'hello@dxt.example' } },
+      )
+      const alert = screen.getByRole('alert')
+      expect(alert).toHaveTextContent("We couldn't send your message. Try again, or email us at hello@dxt.example.")
+      expect(within(alert).getByRole('link', { name: 'hello@dxt.example' })).toHaveAttribute(
+        'href',
+        'mailto:hello@dxt.example',
+      )
+      expect(submitButton()).toHaveTextContent(form.retry)
+      expect(screen.getByLabelText(/^What do you need/)).toHaveValue('We need access for our team.')
+    })
+
+    it('error without a contact email: the no-email sentence and no link', async () => {
+      await submitWith({ status: 'error', values: { name: 'Ann', email: 'ann@example.com', message: 'We need access.' } })
+      const alert = screen.getByRole('alert')
+      expect(alert).toHaveTextContent(form.errorNoEmail)
+      expect(within(alert).queryByRole('link')).not.toBeInTheDocument()
+    })
+
+    it('rate limited with a contact email', async () => {
+      await submitWith(
+        { status: 'rateLimited', values: { name: 'Ann', email: 'ann@example.com', message: 'We need access.' } },
+        { copy: { contactEmail: 'hello@dxt.example' } },
+      )
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        "You've sent several messages in a short time. Wait a few minutes and try again, or email us at hello@dxt.example.",
+      )
+      expect(screen.getByRole('link', { name: 'hello@dxt.example' })).toBeInTheDocument()
+    })
+
+    it('rate limited without a contact email', async () => {
+      await submitWith({ status: 'rateLimited', values: { name: 'Ann', email: 'ann@example.com', message: 'We need access.' } })
+      expect(screen.getByRole('alert')).toHaveTextContent(form.rateLimitedNoEmail)
+      expect(screen.queryByRole('link')).not.toBeInTheDocument()
+    })
+
+    describe('a failed request (the action rejects)', () => {
+      async function submitRejected(options: Options = {}) {
+        const user = userEvent.setup()
+        action.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+        renderForm(options)
+        await fillValid(user)
+        await user.click(submitButton())
+        await waitFor(() => expect(submitButton()).toHaveAttribute('aria-disabled', 'false'))
+        return user
+      }
+
+      it('with a contact email: shows the error sentence, refills the fields and offers Try again', async () => {
+        await submitRejected({ copy: { contactEmail: 'hello@dxt.example' } })
+        const alert = screen.getByRole('alert')
+        expect(alert).toHaveTextContent("We couldn't send your message. Try again, or email us at hello@dxt.example.")
+        expect(within(alert).getByRole('link', { name: 'hello@dxt.example' })).toHaveAttribute(
+          'href',
+          'mailto:hello@dxt.example',
+        )
+        expect(screen.getByRole('form')).toBeInTheDocument()
+        expect(screen.getByLabelText(/^Name/)).toHaveValue('Ann Lee')
+        expect(screen.getByLabelText(/^Work email/)).toHaveValue('ann@example.com')
+        expect(screen.getByLabelText(/^What do you need/)).toHaveValue('We need access for our team.')
+        expect(submitButton()).toHaveTextContent(form.retry)
+      })
+
+      it('without a contact email: the no-email sentence, and the retry can still send', async () => {
+        const user = await submitRejected()
+        const alert = screen.getByRole('alert')
+        expect(alert).toHaveTextContent(form.errorNoEmail)
+        expect(within(alert).queryByRole('link')).not.toBeInTheDocument()
+        expect(screen.getByLabelText(/^What do you need/)).toHaveValue('We need access for our team.')
+        expect(submitButton()).toHaveTextContent(form.retry)
+
+        action.mockResolvedValueOnce({ status: 'success', values: { name: 'Ann Lee', email: 'ann@example.com', message: 'We need access for our team.' } })
+        await user.click(submitButton())
+        expect(await screen.findByRole('group')).toHaveAttribute('id', 'c-sent')
+        expect(action).toHaveBeenCalledTimes(2)
+      })
+    })
+
+    it('hides the error while the retry is sending', async () => {
+      const user = await submitWith({ status: 'error', values: { name: 'Ann', email: 'ann@example.com', message: 'We need access.' } })
+      const pending = deferred()
+      action.mockReturnValueOnce(pending.promise)
+      await user.click(submitButton())
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+      await act(async () => pending.resolve({ status: 'success', values: { name: 'Ann', email: 'ann@example.com', message: 'We need access.' } }))
+    })
+  })
+
+  describe('accessibility', () => {
+    it('has no axe violations: idle, invalid and sent', async () => {
+      const user = userEvent.setup()
+      action.mockResolvedValueOnce({ status: 'success', values: { name: 'Ann', email: 'ann@example.com', message: 'We need access.' } })
+      const { container } = render(
+        <main>
+          <h2 id="contact-h">Contact DxT</h2>
+          <ContactForm source="closing" idPrefix="c" variant="closing" copy={{ form, replyTime: '', privacyUrl: '' }} />
+        </main>,
+      )
+      expect(await axe(container)).toHaveNoViolations()
+
+      await user.click(submitButton())
+      expect(await axe(container)).toHaveNoViolations()
+
+      await fillValid(user)
+      await user.click(submitButton())
+      await screen.findByRole('group')
+      expect(await axe(container)).toHaveNoViolations()
+    })
+
+    it('hero variant has no axe violations', async () => {
+      const { container } = renderForm({ source: 'hero', idPrefix: 'h', variant: 'hero' })
+      expect(await axe(container)).toHaveNoViolations()
+    })
+  })
+})

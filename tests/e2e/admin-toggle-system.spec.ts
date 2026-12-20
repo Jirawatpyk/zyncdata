@@ -30,7 +30,7 @@ test.describe('Toggle System Visibility Flow', () => {
 
       await adminPage.getByTestId('system-name-input').fill(systemName)
       await adminPage.getByTestId('system-url-input').fill(systemUrl)
-      // Set category so system appears in default active tab on landing page
+      // Set category so the system lands in the DxT Smart Platform business-line row
       await adminPage.getByTestId('system-category-select').click()
       await adminPage.getByRole('option', { name: 'DxT Smart Platform' }).click()
       await adminPage.getByTestId('submit-button').click()
@@ -98,7 +98,7 @@ test.describe('Toggle System Visibility Flow', () => {
 
       // Verify system appears on landing page first
       await adminPage.goto('/')
-      await expect(adminPage.getByText(system.name)).toBeVisible({ timeout: 10000 })
+      await expect(adminPage.locator('#systems').getByText(system.name, { exact: true })).toBeVisible({ timeout: 10000 })
 
       // Go back to admin and toggle it off
       await adminPage.goto('/admin/systems')
@@ -111,7 +111,7 @@ test.describe('Toggle System Visibility Flow', () => {
 
       // Navigate to landing page — system should NOT appear
       await adminPage.goto('/')
-      await expect(adminPage.getByText(system.name)).not.toBeVisible({ timeout: 10000 })
+      await expect(adminPage.locator('#systems').getByText(system.name, { exact: true })).not.toBeVisible({ timeout: 10000 })
     })
 
     test('[P0] should show re-enabled system on landing page in correct order (AC #3)', async ({ adminPage }) => {
@@ -132,7 +132,7 @@ test.describe('Toggle System Visibility Flow', () => {
 
       // Navigate to landing page — system should appear again
       await adminPage.goto('/')
-      await expect(adminPage.getByText(system.name)).toBeVisible({ timeout: 10000 })
+      await expect(adminPage.locator('#systems').getByText(system.name, { exact: true })).toBeVisible({ timeout: 10000 })
     })
 
     test('[P1] should disable toggle Switch for soft-deleted systems (AC #4)', async ({ adminPage }) => {

@@ -28,13 +28,14 @@ describe('AdminSidebar Guardrails', () => {
     it('[P0] MUST have min-h-11 (44px touch target) on all nav links - Epic 2 retro requirement', () => {
       render(<AdminSidebar isOpen={true} onClose={vi.fn()} role="super_admin" />)
 
-      // All 7 navigation links must have 44px minimum touch target (super_admin sees all)
+      // All 8 navigation links must have 44px minimum touch target (super_admin sees all)
       const navLinks = [
         screen.getByTestId('nav-link-systems'),
         screen.getByTestId('nav-link-content'),
         screen.getByTestId('nav-link-branding'),
         screen.getByTestId('nav-link-preview'),
         screen.getByTestId('nav-link-analytics'),
+        screen.getByTestId('nav-link-messages'),
         screen.getByTestId('nav-link-users'),
         screen.getByTestId('nav-link-settings'),
       ]
@@ -92,6 +93,7 @@ describe('AdminSidebar Guardrails', () => {
         { testId: 'nav-link-branding', label: 'Branding' },
         { testId: 'nav-link-preview', label: 'Preview' },
         { testId: 'nav-link-analytics', label: 'Analytics' },
+        { testId: 'nav-link-messages', label: 'Messages' },
         { testId: 'nav-link-users', label: 'Users' },
         { testId: 'nav-link-settings', label: 'Settings' },
       ]
@@ -113,6 +115,7 @@ describe('AdminSidebar Guardrails', () => {
         { testId: 'nav-link-branding', href: '/admin/branding' },
         { testId: 'nav-link-preview', href: '/admin/preview' },
         { testId: 'nav-link-analytics', href: '/admin/analytics' },
+        { testId: 'nav-link-messages', href: '/admin/messages' },
         { testId: 'nav-link-users', href: '/admin/users' },
         { testId: 'nav-link-settings', href: '/admin/settings' },
       ]
@@ -142,6 +145,7 @@ describe('AdminSidebar Guardrails', () => {
         screen.getByTestId('nav-link-branding'),
         screen.getByTestId('nav-link-preview'),
         screen.getByTestId('nav-link-analytics'),
+        screen.getByTestId('nav-link-messages'),
         screen.getByTestId('nav-link-users'),
         screen.getByTestId('nav-link-settings'),
       ]

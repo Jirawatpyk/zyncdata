@@ -22,6 +22,8 @@ vi.mock('./_components/MfaVerifyForm', () => ({
 
 import MfaVerifyPage from './page'
 
+const params = (next?: string) => ({ searchParams: Promise.resolve(next === undefined ? {} : { next }) })
+
 beforeEach(() => {
   vi.clearAllMocks()
 })
@@ -32,7 +34,7 @@ describe('MfaVerifyPage — guardrail edge cases', () => {
     mockGetCurrentUser.mockRejectedValue(new Error('Database connection failed'))
 
     // When the page is rendered, the error should propagate (not silently swallowed)
-    await expect(MfaVerifyPage()).rejects.toThrow('Database connection failed')
+    await expect(MfaVerifyPage(params())).rejects.toThrow('Database connection failed')
 
     // And redirect should NOT have been called
     expect(mockRedirect).not.toHaveBeenCalled()
@@ -44,7 +46,7 @@ describe('MfaVerifyPage — guardrail edge cases', () => {
     mockGetMfaStatus.mockRejectedValue(new Error('MFA service unavailable'))
 
     // When the page is rendered, the error should propagate
-    await expect(MfaVerifyPage()).rejects.toThrow('MFA service unavailable')
+    await expect(MfaVerifyPage(params())).rejects.toThrow('MFA service unavailable')
   })
 
   it('[P2] should redirect to dashboard when getMfaStatus returns undefined fields', async () => {
@@ -59,7 +61,7 @@ describe('MfaVerifyPage — guardrail edge cases', () => {
       needsMfaVerification: undefined,
     })
 
-    await expect(MfaVerifyPage()).rejects.toThrow('NEXT_REDIRECT')
+    await expect(MfaVerifyPage(params())).rejects.toThrow('NEXT_REDIRECT')
     expect(mockRedirect).toHaveBeenCalledWith('/admin')
   })
 })

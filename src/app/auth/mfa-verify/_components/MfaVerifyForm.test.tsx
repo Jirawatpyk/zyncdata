@@ -166,6 +166,32 @@ describe('MfaVerifyForm', () => {
       })
     })
 
+    it('goes to the safe next (carried from sign-in) on successful TOTP verification', async () => {
+      const user = userEvent.setup()
+      render(<MfaVerifyForm next="/#sy-abc" />)
+      await waitFor(() => {
+        expect(screen.getByTestId('mfa-verify-code-input')).toBeInTheDocument()
+      })
+      await user.type(screen.getByTestId('mfa-verify-code-input'), '123456')
+      await user.click(screen.getByTestId('mfa-verify-submit'))
+      await waitFor(() => {
+        expect(mockPush).toHaveBeenCalledWith('/#sy-abc')
+      })
+    })
+
+    it('never follows an unsafe next prop: /admin', async () => {
+      const user = userEvent.setup()
+      render(<MfaVerifyForm next="//evil.com" />)
+      await waitFor(() => {
+        expect(screen.getByTestId('mfa-verify-code-input')).toBeInTheDocument()
+      })
+      await user.type(screen.getByTestId('mfa-verify-code-input'), '123456')
+      await user.click(screen.getByTestId('mfa-verify-submit'))
+      await waitFor(() => {
+        expect(mockPush).toHaveBeenCalledWith('/admin')
+      })
+    })
+
     it('should display error on invalid TOTP code (client verify failure)', async () => {
       const user = userEvent.setup()
       mockVerifyMfaEnrollment.mockRejectedValueOnce(new Error('Invalid TOTP code'))
@@ -309,6 +335,14 @@ describe('MfaVerifyForm', () => {
 
       await waitFor(() => {
         expect(mockPush).toHaveBeenCalledWith('/auth/mfa-enroll')
+      })
+    })
+
+    it('carries the next to enroll when no TOTP factors are found', async () => {
+      mockListFactors.mockResolvedValue({ data: { totp: [], phone: [] }, error: null })
+      render(<MfaVerifyForm next="/#sy-abc" />)
+      await waitFor(() => {
+        expect(mockPush).toHaveBeenCalledWith('/auth/mfa-enroll?next=%2F%23sy-abc')
       })
     })
 

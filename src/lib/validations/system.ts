@@ -65,6 +65,11 @@ export const systemSchema = z.object({
 
 export type System = z.infer<typeof systemSchema>
 
+/** A system as anyone may read it: every field but `url` (see PUBLIC_SYSTEM_COLUMNS) */
+export const publicSystemSchema = systemSchema.omit({ url: true })
+
+export type PublicSystem = z.infer<typeof publicSystemSchema>
+
 // Input schema for updating an existing system (Story 3.3, AC: #3)
 export const updateSystemSchema = z.object({
   id: z.string().uuid('Invalid system ID'),

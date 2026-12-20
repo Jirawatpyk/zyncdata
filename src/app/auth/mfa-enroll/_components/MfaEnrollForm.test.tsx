@@ -368,6 +368,20 @@ describe('MfaEnrollForm', () => {
     })
   })
 
+  it('goes to the safe next (carried from sign-in) if backup code generation fails', async () => {
+    const user = userEvent.setup()
+    mockGenerateBackupCodesAction.mockResolvedValue({ codes: null, error: 'Failed to generate backup codes.' })
+    render(<MfaEnrollForm next="/#sy-abc" />)
+    await waitFor(() => {
+      expect(screen.getByTestId('mfa-qr-code')).toBeInTheDocument()
+    })
+    await user.type(screen.getByTestId('mfa-code-input'), '123456')
+    await user.click(screen.getByTestId('mfa-verify-submit'))
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith('/#sy-abc')
+    })
+  })
+
   it('[P2] should disable submit button while client verify is in progress', async () => {
     const user = userEvent.setup()
     // Make verifyMfaEnrollment hang forever (never resolves)

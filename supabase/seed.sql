@@ -34,13 +34,33 @@ INSERT INTO systems (name, url, logo_url, description, status, display_order, en
 ON CONFLICT (name) DO UPDATE SET category = EXCLUDED.category, display_order = EXCLUDED.display_order;
 
 -- =============================================================================
--- Landing Page Content (AC #4) — hero, pillars, systems, footer sections
+-- Landing Page Content (AC #4) — hero, pillars, systems, contact, footer sections
+-- End state matches migration 20261219000001_landing_redesign_content.sql.
+-- Facts not supplied yet (contact.replyTime, contact.privacyUrl, privacyLinkText,
+-- footer.contact_email) are left empty; the UI hides lines built on them.
 -- =============================================================================
 INSERT INTO landing_page_content (section_name, content, metadata) VALUES
   ('hero', '{
     "title": "DxT Smart Platform & Solutions",
     "subtitle": "Enterprise Access Management",
-    "description": "One portal to access and monitor all DxT systems. Complete visibility."
+    "description": "From DxT Smart Platform & Solutions: see which systems are live, sign in to the ones you use, or send our team a message.",
+    "statement": "One portal to access and monitor all DxT systems.",
+    "legend": {
+      "total": "{total} {systems}:",
+      "lastCheck": "last check {t} ago",
+      "liveNone": "Systems are being added to the portal."
+    },
+    "arc": {
+      "label": "DxT systems. Arrow keys move between systems.",
+      "focusText": "{desc}. Press Enter to show it in the Systems list."
+    },
+    "mine": {
+      "heading": "Your systems",
+      "all": "See all systems",
+      "empty": "No systems are linked to your account yet.",
+      "contactLead": "Need another system, or something new?",
+      "contactLink": "Contact DxT"
+    }
   }'::jsonb, '{}'::jsonb),
   ('pillars', '{
     "heading": "Our Pillars",
@@ -49,34 +69,121 @@ INSERT INTO landing_page_content (section_name, content, metadata) VALUES
         "title": "DxT Smart Platform",
         "description": "Unified ecosystem connecting CRM, ERP, HR, and AI tools into one enterprise platform.",
         "url": "https://ba-sls.eqho.dev/login",
-        "icon": "building"
+        "icon": "building",
+        "category": "dxt_smart_platform",
+        "linkLabel": "Sign in at ba-sls.eqho.dev"
       },
       {
         "title": "DxT Solutions",
         "description": "AI-powered multilingual platforms and automated workflows that help B2B teams scale with precision.",
         "url": "https://www.dxt-solutions.com/",
-        "icon": "lightbulb"
+        "icon": "lightbulb",
+        "category": "dxt_solutions",
+        "linkLabel": ""
       },
       {
         "title": "DxT AI & Data Management",
         "description": "Tailored data training services and AI model management designed for each business''s unique needs.",
         "url": "https://www.dxt-ai.com/",
-        "icon": "brain"
+        "icon": "brain",
+        "category": null,
+        "linkLabel": ""
       },
       {
         "title": "DxT Game",
         "description": "End-to-end game localization, cultural adaptation, and scalable services for international markets.",
         "url": null,
-        "icon": "gamepad"
+        "icon": "gamepad",
+        "category": "dxt_game",
+        "linkLabel": ""
       }
-    ]
+    ],
+    "visit": "Visit {domain}",
+    "pipelineLabel": "In the pipeline",
+    "emptyText": "No systems in the portal yet",
+    "emptyLink": "Talk to DxT",
+    "otherHeading": "Other"
   }'::jsonb, '{}'::jsonb),
   ('systems', '{
-    "heading": "Explore",
-    "subtitle": "Access all your enterprise AI tools from one place"
+    "heading": "Systems",
+    "subtitle": "Every DxT system in the portal, grouped by business line, with its current status.",
+    "signedOutNote": "Sign in to open the systems that are online.",
+    "signInCta": "Sign in to open",
+    "empty": "Systems are being added to the portal.",
+    "emptyLink": "Talk to DxT",
+    "openAria": "{name}, {status}. Open: {desc} (opens in a new tab)",
+    "signInAria": "{name}, {status}. Sign in to open: {desc}",
+    "newTab": "(opens in a new tab)",
+    "status": {
+      "online": "Online",
+      "soon": "Coming soon",
+      "offline": "Offline",
+      "unknown": "Status unknown",
+      "checked": "Online · checked {t} ago",
+      "offChecked": "Offline · checked {t} ago",
+      "one": "system",
+      "many": "systems",
+      "catMetaTotal": "{n} {systems}",
+      "catMetaNone": "{n} {systems}, all coming soon",
+      "count": {
+        "online": "{n} online",
+        "offline": "{n} offline",
+        "unknown": "{n} status unknown",
+        "soon": "{n} coming soon"
+      }
+    }
+  }'::jsonb, '{}'::jsonb),
+  ('contact', '{
+    "heading": "Contact DxT",
+    "lead": "Questions about a system, access for your team, or a new project? Send the DxT team a message.",
+    "emailLead": "Prefer email? Write to",
+    "replyTime": "",
+    "privacyUrl": "",
+    "form": {
+      "heading": "Talk to DxT",
+      "nameLabel": "Name",
+      "emailLabel": "Work email",
+      "messageLabel": "What do you need?",
+      "namePlaceholder": "",
+      "emailPlaceholder": "",
+      "messagePlaceholder": "",
+      "submit": "Send to DxT",
+      "sending": "Sending…",
+      "retry": "Try again",
+      "requiredNote": "* Required",
+      "replyNote": "We reply within {replyTime}.",
+      "privacyLead": "How we use your details:",
+      "privacyLinkText": "",
+      "sentTitle": "Thanks, {name}.",
+      "sentTitleNoName": "Thanks.",
+      "sentBody": "Your message is with the DxT team. We''ll reply to {email} within {replyTime}.",
+      "sentBodyNoEmail": "Your message is with the DxT team. We''ll reply to the email you gave within {replyTime}.",
+      "sendAnother": "Send another message",
+      "error": "We couldn''t send your message. Try again, or email us at {contact}.",
+      "rateLimited": "You''ve sent several messages in a short time. Wait a few minutes and try again, or email us at {contact}.",
+      "errorNoEmail": "We couldn''t send your message. Try again in a few minutes.",
+      "rateLimitedNoEmail": "You''ve sent several messages in a short time. Wait a few minutes and try again.",
+      "errors": {
+        "name": "Enter your name.",
+        "emailEmpty": "Enter your work email.",
+        "emailFormat": "Enter an email like name@company.com.",
+        "message": "Tell us what you need, in a sentence or two."
+      }
+    }
   }'::jsonb, '{}'::jsonb),
   ('footer', '{
     "copyright": "2026 DxT Corporation Co., Ltd.",
-    "links": []
+    "links": [],
+    "descriptor": "Smart Platform & Solutions",
+    "privacyLinkText": "",
+    "signInHelp": "Trouble signing in? Email",
+    "signInHelpNoEmail": "Trouble signing in?",
+    "signInHelpLink": "Send us a message",
+    "nav": {
+      "systems": "Systems",
+      "contact": "Contact",
+      "signIn": "Sign in",
+      "mySystems": "Your systems"
+    }
   }'::jsonb, '{}'::jsonb)
 ON CONFLICT (section_name) DO NOTHING;

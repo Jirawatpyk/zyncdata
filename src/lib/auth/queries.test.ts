@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { signInWithEmail, getMfaStatus, getCurrentUser } from './queries'
+import { signInWithEmail, getMfaStatus, getCurrentUser, getLandingViewer } from './queries'
 
 const mockSignInWithPassword = vi.fn()
 const mockGetAuthenticatorAssuranceLevel = vi.fn()
@@ -133,5 +133,53 @@ describe('getCurrentUser', () => {
 
     const result = await getCurrentUser()
     expect(result).toBeNull()
+  })
+})
+
+describe('getLandingViewer (who the public landing treats as signed in)', () => {
+  const totp = { id: 'f1', factor_type: 'totp', status: 'verified' }
+  const user = (factors: unknown[] = [totp]) => ({ id: 'u1', email: 'admin@dxt-ai.com', factors })
+  const aal = (currentLevel: string | null, nextLevel: string | null = 'aal2') =>
+    mockGetAuthenticatorAssuranceLevel.mockResolvedValue({ data: { currentLevel, nextLevel }, error: null })
+
+  it('signed out: null, with no assurance-level call', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: null }, error: null })
+    expect(await getLandingViewer()).toBeNull()
+    expect(mockGetAuthenticatorAssuranceLevel).not.toHaveBeenCalled()
+  })
+
+  it('sign-in complete (aal2, verified TOTP factor): the user', async () => {
+    const u = user()
+    mockGetUser.mockResolvedValue({ data: { user: u }, error: null })
+    aal('aal2')
+    expect(await getLandingViewer()).toEqual(u)
+  })
+
+  it('[P0] password only, MFA verification still due (aal1 -> aal2): signed out', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: user() }, error: null })
+    aal('aal1', 'aal2')
+    expect(await getLandingViewer()).toBeNull()
+  })
+
+  it('[P0] password only, MFA enrolment still due (aal1, no factor): signed out', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: user([]) }, error: null })
+    aal('aal1', 'aal1')
+    expect(await getLandingViewer()).toBeNull()
+  })
+
+  it('[P0] aal2 without a verified TOTP factor on the server-validated user: signed out', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: user([{ ...totp, status: 'unverified' }]) }, error: null })
+    aal('aal2')
+    expect(await getLandingViewer()).toBeNull()
+  })
+
+  it('[P0] fails closed: an assurance-level error, a null level or a throw means signed out', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: user() }, error: null })
+    mockGetAuthenticatorAssuranceLevel.mockResolvedValue({ data: null, error: new Error('bad session') })
+    expect(await getLandingViewer()).toBeNull()
+    aal(null, null)
+    expect(await getLandingViewer()).toBeNull()
+    mockGetAuthenticatorAssuranceLevel.mockRejectedValue(new Error('Invalid JWT structure'))
+    expect(await getLandingViewer()).toBeNull()
   })
 })

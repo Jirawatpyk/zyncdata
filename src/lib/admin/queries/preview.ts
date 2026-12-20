@@ -1,13 +1,21 @@
 import { useMemo } from 'react'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { contentQueryOptions } from '@/lib/admin/queries/content'
-import type { HeroContent, PillarsContent, FooterContent, SystemsContent, ThemeContent } from '@/lib/validations/content'
+import type {
+  HeroContent,
+  PillarsContent,
+  FooterContent,
+  SystemsContent,
+  ContactContent,
+  ThemeContent,
+} from '@/lib/validations/content'
 
 export interface PreviewPayload {
   hero: HeroContent
   pillars: PillarsContent
   footer: FooterContent
   systems: SystemsContent
+  contact: ContactContent
   theme: ThemeContent
 }
 
@@ -27,6 +35,7 @@ export function usePreviewData(): PreviewPayload {
     pillars: content.pillars,
     footer: content.footer,
     systems: content.systems,
+    contact: content.contact,
     theme: content.theme,
-  }), [content.hero, content.pillars, content.footer, content.systems, content.theme])
+  }), [content.hero, content.pillars, content.footer, content.systems, content.contact, content.theme])
 }

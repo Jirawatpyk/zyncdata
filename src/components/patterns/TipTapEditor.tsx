@@ -27,6 +27,9 @@ export function TipTapEditor({ content = '', onChange, className, disabled = fal
     ],
     content,
     editable: !disabled,
+    // Required under Next: TipTap throws in development (and warns in production) when it
+    // detects SSR and this is left unset; the editor is created after mount instead.
+    immediatelyRender: false,
     onUpdate: ({ editor }) => {
       onChange?.(editor.getHTML())
     },

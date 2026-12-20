@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { DEFAULT_AFTER_LOGIN, safeNextPath } from '@/lib/auth/safe-next'
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
-  const next = searchParams.get('next') ?? '/admin'
-  // Prevent open redirect — only allow relative paths
-  const safeNext = next.startsWith('/') && !next.startsWith('//') ? next : '/admin'
+  // Prevent open redirect: only a same-origin relative path (see safeNextPath)
+  const safeNext = safeNextPath(searchParams.get('next')) ?? DEFAULT_AFTER_LOGIN
 
   if (code) {
     const supabase = await createClient()

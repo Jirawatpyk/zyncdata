@@ -1,69 +1,105 @@
 import Link from 'next/link'
+import type { FooterContent } from '@/lib/validations/content'
+import { safeLinkHref } from '@/lib/content/safe-link'
+import DxtWordmark from './DxtWordmark'
 
-interface FooterLink {
-  label: string
-  url: string
+export interface FooterProps {
+  /** CMS footer copy (descriptor, sign-in help, links, privacy link text, copyright, contact email) */
+  copy: Pick<
+    FooterContent,
+    | 'descriptor'
+    | 'copyright'
+    | 'contactEmail'
+    | 'privacyLinkText'
+    | 'signInHelp'
+    | 'signInHelpNoEmail'
+    | 'signInHelpLink'
+    | 'links'
+  >
+  /** contact.privacyUrl: '' or an https URL; the privacy link shows only with both URL and link text */
+  privacyUrl: string
+  /** Signed in with an admin or super_admin role: show the small Dashboard link to /admin */
+  showAdminLink?: boolean
 }
 
-interface FooterProps {
-  copyright: string
-  contactEmail?: string
-  links: FooterLink[]
-}
+/**
+ * Landing footer (Server Component): wordmark + descriptor, sign-in help (contact email when set,
+ * otherwise a link to the contact form), the CMS footer links, the optional privacy link, copyright
+ * and the decorative arc.
+ */
+export default function Footer({ copy, privacyUrl, showAdminLink = false }: FooterProps) {
+  const contactEmail = copy.contactEmail?.trim() ?? ''
+  // The CMS link rule (safeLinkHref): https URLs and safe same-site paths only; anything else
+  // (http:, javascript:, //host, '/\t/host', a bare relative path) is skipped
+  const privacyHref = safeLinkHref(privacyUrl)
+  const showPrivacy = privacyHref !== null && copy.privacyLinkText.trim() !== ''
+  const links = (copy.links ?? []).flatMap((link) => {
+    const href = safeLinkHref(link.url)
+    return href && link.label.trim() !== '' ? [{ label: link.label, href, internal: href.startsWith('/') }] : []
+  })
 
-export default function Footer({ copyright, contactEmail, links }: FooterProps) {
   return (
-    <footer className="bg-slate-900">
-      {/* Gradient accent line replacing hard border */}
-      <div className="h-px bg-gradient-to-r from-transparent via-dxt-primary/30 to-transparent" aria-hidden="true" />
-      <div className="mx-auto max-w-7xl px-4 py-10 md:px-8">
-        <div className="flex flex-col items-center gap-5 text-center">
-          {/* Brand mark */}
-          <span className="text-sm tracking-tight">
-            <span className="font-bold text-slate-200">D</span>
-            <span className="font-bold text-dxt-primary">x</span>
-            <span className="font-bold text-slate-200">T</span>
-            <span className="font-medium text-slate-400"> Smart Platform &amp; Solutions</span>
-          </span>
-
-          {links.length > 0 && (
-            <nav aria-label="Footer navigation" className="flex gap-6">
-              {links.map((link) =>
-                link.url.startsWith('/') ? (
-                  <Link
-                    key={link.label}
-                    href={link.url}
-                    className="rounded-sm text-sm text-slate-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dxt-primary motion-safe:transition-colors"
-                  >
-                    {link.label}
-                  </Link>
-                ) : (
-                  <a
-                    key={link.label}
-                    href={link.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="rounded-sm text-sm text-slate-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dxt-primary motion-safe:transition-colors"
-                  >
-                    {link.label}
-                  </a>
-                ),
-              )}
-            </nav>
-          )}
-          {contactEmail && (
-            <p className="text-sm text-slate-400">
-              Contact:{' '}
-              <a
-                href={`mailto:${contactEmail}`}
-                className="rounded-sm text-dxt-accent hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dxt-primary motion-safe:transition-colors"
-              >
+    <footer className="ftr">
+      <svg
+        className="farc"
+        aria-hidden="true"
+        width="260"
+        height="130"
+        viewBox="0 0 260 130"
+        fill="none"
+      >
+        <path d="M15 130 A115 115 0 0 1 245 130" stroke="var(--p)" strokeWidth="18" strokeLinecap="round" />
+      </svg>
+      <div className="sec fsec">
+        <span className="flock">
+          <DxtWordmark role="img" aria-label="DxT" />
+          <span className="fdesc">{copy.descriptor}</span>
+        </span>
+        <span className="copy">
+          {contactEmail ? (
+            <span className="fhelp">
+              {copy.signInHelp}{' '}
+              <a className="lnk flnk flnk-mail" href={`mailto:${contactEmail}`}>
                 {contactEmail}
               </a>
-            </p>
+            </span>
+          ) : (
+            <span className="fhelp">
+              {copy.signInHelpNoEmail}{' '}
+              <a className="lnk flnk" href="#contact">
+                {copy.signInHelpLink}
+              </a>
+            </span>
           )}
-          <p className="text-xs text-slate-400">&copy; {copyright}</p>
-        </div>
+          {links.map((link, i) =>
+            link.internal ? (
+              <Link key={`${i}-${link.href}`} className="lnk flnk flnk-dim" href={link.href} prefetch={false}>
+                {link.label}
+              </Link>
+            ) : (
+              <a
+                key={`${i}-${link.href}`}
+                className="lnk flnk flnk-dim"
+                href={link.href}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {link.label}
+              </a>
+            ),
+          )}
+          {showPrivacy && (
+            <a className="lnk flnk flnk-dim" href={privacyHref ?? undefined}>
+              {copy.privacyLinkText}
+            </a>
+          )}
+          {showAdminLink && (
+            <Link className="lnk flnk flnk-dim" href="/admin" prefetch={false}>
+              Dashboard
+            </Link>
+          )}
+          <span>&copy; {copy.copyright}</span>
+        </span>
       </div>
     </footer>
   )

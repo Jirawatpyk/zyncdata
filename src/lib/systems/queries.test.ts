@@ -4,12 +4,119 @@ import { createMockSystemDb } from '@/lib/test-utils/mock-factories'
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(),
 }))
+vi.mock('@/lib/supabase/service', () => ({
+  createServiceClient: vi.fn(),
+}))
 
 import { createClient } from '@/lib/supabase/server'
-import { getEnabledSystems, getEnabledSystemsByCategory, getSystemByName, getSystems } from '@/lib/systems/queries'
+import { createServiceClient } from '@/lib/supabase/service'
+import {
+  getEnabledPublicSystems,
+  getEnabledSystems,
+  getEnabledSystemUrlsAsService,
+  getSystemByName,
+  getSystems,
+  PUBLIC_SYSTEM_SELECT_COLUMNS,
+  SYSTEM_SELECT_COLUMNS,
+} from '@/lib/systems/queries'
 
 const EXPECTED_SELECT =
   'id, name, url, logo_url, description, status, response_time, display_order, enabled, created_at, updated_at, deleted_at, last_checked_at, category, consecutive_failures, check_interval, timeout_threshold, failure_threshold'
+/** Every column but url: what the anon role may read (migration 20261220000001_lock_system_urls) */
+const EXPECTED_PUBLIC_SELECT =
+  'id, name, logo_url, description, status, response_time, display_order, enabled, created_at, updated_at, deleted_at, last_checked_at, category, consecutive_failures, check_interval, timeout_threshold, failure_threshold'
+
+/** The column names of a select string */
+const columnsOf = (select: string) => select.split(',').map((c) => c.trim())
+
+describe('[P0] public (signed-out) select columns', () => {
+  it('are every system column except url, and never a wildcard', () => {
+    expect(PUBLIC_SYSTEM_SELECT_COLUMNS).toBe(EXPECTED_PUBLIC_SELECT)
+    expect(columnsOf(PUBLIC_SYSTEM_SELECT_COLUMNS)).not.toContain('url')
+    expect(PUBLIC_SYSTEM_SELECT_COLUMNS).not.toContain('*')
+    expect(columnsOf(PUBLIC_SYSTEM_SELECT_COLUMNS)).toEqual(
+      columnsOf(SYSTEM_SELECT_COLUMNS).filter((c) => c !== 'url'),
+    )
+  })
+})
+
+describe('getEnabledPublicSystems (signed-out read)', () => {
+  const mockSelect = vi.fn()
+  const mockEq = vi.fn()
+  const mockIs = vi.fn()
+  const mockOrder = vi.fn()
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    // Even if a backend returned url, the URL-less schema drops it
+    mockOrder.mockResolvedValue({
+      data: [createMockSystemDb({ name: 'TINEDY', url: 'https://tinedy.dxt-ai.com', display_order: 1 })],
+      error: null,
+    })
+    mockIs.mockReturnValue({ order: mockOrder })
+    mockEq.mockReturnValue({ is: mockIs })
+    mockSelect.mockReturnValue({ eq: mockEq })
+    vi.mocked(createClient).mockResolvedValue({
+      from: vi.fn().mockReturnValue({ select: mockSelect }),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Supabase client mock requires partial type
+    } as any)
+  })
+
+  it('[P0] selects the URL-less columns with the enabled / not-deleted filters, in display order', async () => {
+    await getEnabledPublicSystems()
+    expect(mockSelect).toHaveBeenCalledTimes(1)
+    expect(mockSelect).toHaveBeenCalledWith(EXPECTED_PUBLIC_SELECT)
+    expect(columnsOf(mockSelect.mock.calls[0][0])).not.toContain('url')
+    expect(mockEq).toHaveBeenCalledWith('enabled', true)
+    expect(mockIs).toHaveBeenCalledWith('deleted_at', null)
+    expect(mockOrder).toHaveBeenCalledWith('display_order', { ascending: true })
+  })
+
+  it('[P0] returns camelCase systems with no url key', async () => {
+    const [sys] = await getEnabledPublicSystems()
+    expect(sys.name).toBe('TINEDY')
+    expect(sys.displayOrder).toBe(1)
+    expect(Object.prototype.hasOwnProperty.call(sys, 'url')).toBe(false)
+    expect(JSON.stringify(sys)).not.toContain('tinedy.dxt-ai.com')
+  })
+
+  it('throws on Supabase error', async () => {
+    mockOrder.mockResolvedValue({ data: null, error: { message: 'permission denied for table systems' } })
+    await expect(getEnabledPublicSystems()).rejects.toBeTruthy()
+  })
+})
+
+describe('getEnabledSystemUrlsAsService', () => {
+  const mockSelect = vi.fn()
+  const mockEq = vi.fn()
+  const mockIs = vi.fn()
+  const mockFrom = vi.fn()
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockIs.mockResolvedValue({ data: [{ url: 'https://a.example' }, { url: 'https://b.example/x' }], error: null })
+    mockEq.mockReturnValue({ is: mockIs })
+    mockSelect.mockReturnValue({ eq: mockEq })
+    mockFrom.mockReturnValue({ select: mockSelect })
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Supabase client mock requires partial type
+    vi.mocked(createServiceClient).mockReturnValue({ from: mockFrom } as any)
+  })
+
+  it('[P0] reads only url, with the service-role client (never the visitor cookie client)', async () => {
+    expect(await getEnabledSystemUrlsAsService()).toEqual(['https://a.example', 'https://b.example/x'])
+    expect(createServiceClient).toHaveBeenCalled()
+    expect(createClient).not.toHaveBeenCalled()
+    expect(mockFrom).toHaveBeenCalledWith('systems')
+    expect(mockSelect).toHaveBeenCalledWith('url')
+    expect(mockEq).toHaveBeenCalledWith('enabled', true)
+    expect(mockIs).toHaveBeenCalledWith('deleted_at', null)
+  })
+
+  it('throws on Supabase error', async () => {
+    mockIs.mockResolvedValue({ data: null, error: { message: 'boom' } })
+    await expect(getEnabledSystemUrlsAsService()).rejects.toBeTruthy()
+  })
+})
 
 describe('getEnabledSystems', () => {
   const mockSelect = vi.fn()
@@ -138,22 +245,22 @@ describe('getSystemByName', () => {
     } as any)
   })
 
-  it('should query by name with correct filters', async () => {
+  it('[P0] should query by name with correct filters, without url (/coming-soon runs signed out)', async () => {
     await getSystemByName('VOCA')
 
-    expect(mockSelect).toHaveBeenCalledWith(EXPECTED_SELECT)
+    expect(mockSelect).toHaveBeenCalledWith(EXPECTED_PUBLIC_SELECT)
+    expect(columnsOf(mockSelect.mock.calls[0][0])).not.toContain('url')
     expect(mockEqName).toHaveBeenCalledWith('name', 'VOCA')
     expect(mockEqEnabled).toHaveBeenCalledWith('enabled', true)
     expect(mockIs).toHaveBeenCalledWith('deleted_at', null)
   })
 
-  it('should return system in camelCase when found', async () => {
+  it('should return system in camelCase when found (no url key)', async () => {
     const result = await getSystemByName('VOCA')
 
     expect(result).toEqual({
       id: 'f47ac10b-58cc-4372-a567-0e02b2c3d479',
       name: 'VOCA',
-      url: 'https://voca.dxt-ai.com',
       logoUrl: null,
       description: 'AI-powered vocabulary learning',
       status: 'coming_soon',
@@ -299,61 +406,5 @@ describe('getSystems', () => {
     })
 
     await expect(getSystems()).rejects.toThrow()
-  })
-})
-
-describe('getEnabledSystemsByCategory', () => {
-  const mockSelect = vi.fn()
-  const mockEq = vi.fn()
-  const mockIs = vi.fn()
-  const mockOrder = vi.fn()
-
-  beforeEach(() => {
-    vi.clearAllMocks()
-    mockIs.mockReturnValue({ order: mockOrder })
-    mockEq.mockReturnValue({ is: mockIs })
-    mockSelect.mockReturnValue({ eq: mockEq })
-    vi.mocked(createClient).mockResolvedValue({
-      from: vi.fn().mockReturnValue({ select: mockSelect }),
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Supabase client mock requires partial type
-    } as any)
-  })
-
-  it('should group systems by category', async () => {
-    mockOrder.mockResolvedValue({
-      data: [
-        createMockSystemDb({ name: 'S1', url: 'https://s1.com', category: 'dxt_smart_platform' }),
-        createMockSystemDb({ id: 'a23bc45d-67ef-8901-b234-5c6d7e8f9012', name: 'S2', url: 'https://s2.com', display_order: 1, category: 'dxt_smart_platform' }),
-        createMockSystemDb({ id: 'b34cd56e-78ef-4012-a345-6d7e8f901234', name: 'S3', url: 'https://s3.com', display_order: 2, category: 'dxt_solutions' }),
-      ],
-      error: null,
-    })
-
-    const result = await getEnabledSystemsByCategory()
-
-    expect(Object.keys(result)).toEqual(['dxt_smart_platform', 'dxt_solutions'])
-    expect(result.dxt_smart_platform).toHaveLength(2)
-    expect(result.dxt_solutions).toHaveLength(1)
-  })
-
-  it('should put null-category systems in other bucket', async () => {
-    mockOrder.mockResolvedValue({
-      data: [
-        createMockSystemDb({ name: 'S1', url: 'https://s1.com' }),
-      ],
-      error: null,
-    })
-
-    const result = await getEnabledSystemsByCategory()
-
-    expect(result.other).toHaveLength(1)
-    expect(result.other[0].name).toBe('S1')
-  })
-
-  it('should return empty object when no systems', async () => {
-    mockOrder.mockResolvedValue({ data: [], error: null })
-
-    const result = await getEnabledSystemsByCategory()
-    expect(result).toEqual({})
   })
 })

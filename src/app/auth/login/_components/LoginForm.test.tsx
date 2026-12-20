@@ -33,6 +33,7 @@ beforeEach(() => {
   mockState = { error: null, rateLimited: false }
   // Reset search params
   mockSearchParams.delete('error')
+  mockSearchParams.delete('next')
 })
 
 describe('LoginForm', () => {
@@ -168,5 +169,25 @@ describe('LoginForm', () => {
 
     expect(screen.queryByTestId('url-error')).not.toBeInTheDocument()
     expect(screen.getByTestId('login-error')).toHaveTextContent('Invalid email or password')
+  })
+
+  describe('?next= return target', () => {
+    it('passes a safe next to loginAction as a hidden field', () => {
+      mockSearchParams.set('next', '/#sy-abc')
+      const { container } = render(<LoginForm />)
+      const hidden = container.querySelector('input[type=hidden][name=next]')
+      expect(hidden).toHaveValue('/#sy-abc')
+    })
+
+    it.each(['//evil.com', 'https://evil.com', '/%5Cevil.com', '/\\evil.com'])('drops an unsafe next (%s)', (next) => {
+      mockSearchParams.set('next', next)
+      const { container } = render(<LoginForm />)
+      expect(container.querySelector('input[name=next]')).toBeNull()
+    })
+
+    it('no next: no hidden field', () => {
+      const { container } = render(<LoginForm />)
+      expect(container.querySelector('input[name=next]')).toBeNull()
+    })
   })
 })

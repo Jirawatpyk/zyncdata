@@ -29,7 +29,7 @@ test.describe('Delete System Flow', () => {
 
       await adminPage.getByTestId('system-name-input').fill(systemName)
       await adminPage.getByTestId('system-url-input').fill(systemUrl)
-      // Set category so system appears in default active tab on landing page
+      // Set category so the system lands in the DxT Smart Platform business-line row
       await adminPage.getByTestId('system-category-select').click()
       await adminPage.getByRole('option', { name: 'DxT Smart Platform' }).click()
       await adminPage.getByTestId('submit-button').click()
@@ -207,7 +207,7 @@ test.describe('Delete System Flow', () => {
       await adminPage.reload()
 
       // The deleted system should NOT appear on the public page
-      await expect(adminPage.getByText(system.name)).not.toBeVisible({ timeout: 10000 })
+      await expect(adminPage.locator('#systems').getByText(system.name, { exact: true })).not.toBeVisible({ timeout: 10000 })
     })
 
     test('[P1] should recover deleted system via Edit (AC #5)', async ({
@@ -265,7 +265,7 @@ test.describe('Delete System Flow', () => {
 
       // Step 5: Verify system reappears on public landing page
       await adminPage.goto('/')
-      await expect(adminPage.getByText(system.name)).toBeVisible({ timeout: 5000 })
+      await expect(adminPage.locator('#systems').getByText(system.name, { exact: true })).toBeVisible({ timeout: 5000 })
     })
   })
 })
