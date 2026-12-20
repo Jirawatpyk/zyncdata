@@ -1,190 +1,109 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
+import { useDxPortal } from './use-dx-portal'
 
 export interface PipelineChipsProps {
   /** The server-rendered pipeline label and chip list (button.chip, each described by #<id>-d) */
   children: ReactNode
 }
 
-interface Tip {
-  /** Panel position inside the .pipe box */
-  css: CSSProperties
-  /** The chip's description (a visual copy of its aria-describedby text) */
-  text: string
-}
-
-const UNHOVER_MS = 160
-/** A chip was pinned open (detail: its id); the other lines' islands unpin theirs */
-const PIN_EVENT = 'dx:chip-pin'
-
-/**
- * h/f/p: the chip whose panel shows by mouse hover / keyboard focus / tap or click;
- * x: the chip closed with Escape or a second click (until the pointer or focus leaves it)
- */
-interface TipState {
+/** h/f/p: the chip shown by mouse hover / keyboard focus / tap pin; x: closed (Escape, a second tap, an outside tap) until left */
+export interface TipState {
   h: string | null
   f: string | null
   p: string | null
   x: string | null
 }
 const CLOSED: TipState = { h: null, f: null, p: null, x: null }
+const UNHOVER_MS = 160
 
 /** The one chip whose panel shows: hover beats keyboard focus beats a tap/click pin */
 export function activeOf(s: TipState): string | null {
   return [s.h, s.f, s.p].find((v) => v && v !== s.x) ?? null
 }
 
-/** Mouse only: touch and pen pointers open a chip by tapping it (click) */
-const isMouse = (e: PointerEvent | React.PointerEvent) => !e.pointerType || e.pointerType === 'mouse'
+const isMouse = (e: PointerEvent) => !e.pointerType || e.pointerType === 'mouse'
+const chipOf = (t: EventTarget | null) => (t instanceof Element ? t.closest<HTMLButtonElement>('button.chip') : null)
+const left = (e: PointerEvent | FocusEvent, chip: Element) => !(e.relatedTarget instanceof Node && chip.contains(e.relatedTarget))
+const keyboard = (el: Element) => { try { return el.matches(':focus-visible') } catch { return true } }
+const descOf = (id: string) => document.getElementById(document.getElementById(id)?.getAttribute('aria-describedby') ?? '')?.textContent ?? ''
 
 /**
- * One business line's "In the pipeline" chips (comp `.pipe`). The chips are server-rendered
- * buttons; this island only drives their description panel: it opens on mouse hover, keyboard
- * focus, or a tap/click/Enter (a second click or Enter, or Escape, closes it until the pointer or
- * focus leaves). One panel per line sits under the active chip, kept inside the box. The panel is
- * a visual copy of the chip's aria-describedby text, so it is hidden from assistive tech, and the
- * chip carries no aria-expanded; its data-on follows the panel. Receives no system data at all.
+ * One business line's "In the pipeline" chips: the chips are server-rendered buttons; this island
+ * drives one controlled shadcn Popover per line, anchored on the active chip (a virtual anchor, so
+ * the server chips stay as they are). It opens on mouse hover, keyboard focus or a tap/click/Enter;
+ * a second tap, Escape or a tap outside closes it (until the pointer or focus leaves the chip). The
+ * panel is a visual copy of the chip's aria-describedby text, so it is hidden from assistive tech
+ * and never takes focus. Receives no system data.
  */
 export default function PipelineChips({ children }: PipelineChipsProps) {
   const rootRef = useRef<HTMLDivElement>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const [tip, setTip] = useState<TipState>(CLOSED)
-  const [tips, setTips] = useState<Record<string, Tip>>({})
-  const leaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const portal = useDxPortal()
   const active = activeOf(tip)
-  const activeRef = useRef(active)
-  useEffect(() => {
-    activeRef.current = active
-  }, [active])
+  const text = active ? descOf(active) : ''
+  // A new anchor object per active chip, so Popper re-measures when the panel moves to another chip
+  const anchor = useMemo(
+    () => ({ current: { getBoundingClientRect: () => document.getElementById(active ?? '')?.getBoundingClientRect() ?? new DOMRect() } }),
+    [active],
+  )
+  const unhover = (id: string) => {
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setTip((s) => ({ ...s, h: s.h === id ? null : s.h, x: s.x === id && s.f !== id ? null : s.x })), UNHOVER_MS)
+  }
+  const unhoverRef = useRef(unhover)
+  useEffect(() => void (unhoverRef.current = unhover))
 
-  /** Measure the panel's place under the chip, inside the .pipe box, and read its text */
-  const place = useCallback((chip: HTMLElement) => {
-    const box = rootRef.current
-    if (!box) return
-    const r = chip.getBoundingClientRect()
-    const R = box.getBoundingClientRect()
-    const w = Math.round(Math.min(300, R.width))
-    const l = Math.round(r.left - R.left)
-    const top = Math.round(r.bottom - R.top + 8)
-    const css: CSSProperties =
-      l + w <= R.width
-        ? { left: l, top, maxWidth: w }
-        : { right: Math.round(Math.max(0, Math.min(R.right - r.right, R.width - w))), top, maxWidth: w }
-    const describedBy = chip.getAttribute('aria-describedby')
-    const text = (describedBy && document.getElementById(describedBy)?.textContent) || ''
-    setTips((t) => ({ ...t, [chip.id]: { css, text } }))
-  }, [])
-
-  const unhover = useCallback((id: string) => {
-    clearTimeout(leaveTimer.current)
-    leaveTimer.current = setTimeout(() => {
-      setTip((s) => ({ ...s, h: s.h === id ? null : s.h, x: s.x === id && s.f !== id ? null : s.x }))
-    }, UNHOVER_MS)
-  }, [])
-
-  // Chip listeners (the buttons are server-rendered children)
+  // Chip events, delegated to the line (the buttons are server-rendered children)
   useEffect(() => {
     const root = rootRef.current
     if (!root) return
-    const chips = Array.from(root.querySelectorAll<HTMLButtonElement>('button.chip'))
-    const offs: (() => void)[] = []
-    const on = <K extends keyof HTMLElementEventMap>(
-      el: HTMLElement,
-      type: K,
-      fn: (e: HTMLElementEventMap[K]) => void,
-    ) => {
-      el.addEventListener(type, fn)
-      offs.push(() => el.removeEventListener(type, fn))
-    }
-    for (const chip of chips) {
-      const id = chip.id
-      on(chip, 'click', () => {
-        place(chip)
-        setTip((s) => (activeOf(s) === id ? { ...s, p: null, x: id } : { ...s, p: id, x: null }))
-        // one pinned description on the page: other business lines drop theirs
-        document.dispatchEvent(new CustomEvent(PIN_EVENT, { detail: id }))
-      })
-      on(chip, 'pointerenter', (e) => {
-        if (!isMouse(e)) return
-        clearTimeout(leaveTimer.current)
-        place(chip)
-        setTip((s) => ({ ...s, h: id }))
-      })
-      on(chip, 'pointerleave', (e) => {
-        if (isMouse(e)) unhover(id)
-      })
-      on(chip, 'focus', () => {
-        // only keyboard focus opens it; a tap or click is handled by click
-        let kb = true
-        try {
-          kb = chip.matches(':focus-visible')
-        } catch {
-          kb = true
-        }
-        place(chip)
-        if (kb) setTip((s) => ({ ...s, f: id }))
-      })
-      on(chip, 'blur', () => {
-        setTip((s) => ({
-          ...s,
-          f: s.f === id ? null : s.f,
-          p: s.p === id ? null : s.p,
-          x: s.x === id && s.h !== id ? null : s.x,
-        }))
-      })
-    }
-    // Escape closes the open description
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      setTip((s) => {
-        const a = activeOf(s)
-        return a ? { ...s, x: a, p: null } : s
-      })
-    }
-    document.addEventListener('keydown', onKey)
-    offs.push(() => document.removeEventListener('keydown', onKey))
-    const onPin = (e: Event) => {
-      const id = (e as CustomEvent<string>).detail
-      if (chips.some((c) => c.id === id)) return
-      setTip((s) => (s.p ? { ...s, p: null } : s))
-    }
-    document.addEventListener(PIN_EVENT, onPin)
-    offs.push(() => document.removeEventListener(PIN_EVENT, onPin))
+    const on = { click: (e: Event) => { const c = chipOf(e.target); if (c) setTip((s) => (activeOf(s) === c.id ? { ...s, p: null, x: c.id } : { ...s, p: c.id, x: null })) },
+      pointerover: (e: PointerEvent) => { const c = chipOf(e.target); if (c && isMouse(e) && left(e, c)) { clearTimeout(timer.current); setTip((s) => ({ ...s, h: c.id })) } },
+      pointerout: (e: PointerEvent) => { const c = chipOf(e.target); if (c && isMouse(e) && left(e, c)) unhoverRef.current(c.id) },
+      // only keyboard focus opens it; a tap or click is handled by click
+      focusin: (e: FocusEvent) => { const c = chipOf(e.target); if (c && keyboard(c)) setTip((s) => ({ ...s, f: c.id })) },
+      focusout: (e: FocusEvent) => { const c = chipOf(e.target); if (c) setTip((s) => ({ ...s, f: s.f === c.id ? null : s.f, p: s.p === c.id ? null : s.p, x: s.x === c.id && s.h !== c.id ? null : s.x })) } }
+    const entries = Object.entries(on) as [string, EventListener][]
+    entries.forEach(([type, fn]) => root.addEventListener(type, fn))
     return () => {
-      offs.forEach((off) => off())
-      clearTimeout(leaveTimer.current)
+      entries.forEach(([type, fn]) => root.removeEventListener(type, fn))
+      clearTimeout(timer.current)
     }
-  }, [place, unhover])
+  }, [])
 
-  // The chips' visual state follows the panel (they are server markup, so set on the DOM). No
-  // aria-expanded: the panel is a visual copy of the aria-describedby text, so there is nothing
-  // for assistive tech to expand into.
+  // The chips' look follows the panel (server markup, so set on the DOM); no aria-expanded: the panel only repeats the description
   useEffect(() => {
-    rootRef.current?.querySelectorAll<HTMLButtonElement>('button.chip').forEach((chip) => {
-      chip.setAttribute('data-on', chip.id === active ? 'true' : 'false')
-    })
+    rootRef.current?.querySelectorAll('button.chip').forEach((c) => c.setAttribute('data-on', String(c.id === active)))
   }, [active])
-
-  const panel = active ? tips[active] : undefined
 
   return (
     <div ref={rootRef} className="pipe">
       {children}
-      {panel && panel.text && (
-        <span
+      <Popover open={!!active && !!text} onOpenChange={(open) => !open && setTip((s) => { const a = activeOf(s); return a ? { ...s, p: null, x: a } : s })}>
+        <PopoverAnchor virtualRef={anchor} />
+        <PopoverContent
           aria-hidden="true"
-          className="pop ctip"
-          style={panel.css}
-          onPointerEnter={(e) => {
-            if (isMouse(e)) clearTimeout(leaveTimer.current)
-          }}
-          onPointerLeave={(e) => {
-            if (isMouse(e) && activeRef.current) unhover(activeRef.current)
-          }}
+          container={portal}
+          side="bottom"
+          align="start"
+          sideOffset={8}
+          collisionPadding={16}
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          onCloseAutoFocus={(e) => e.preventDefault()}
+          // a tap on a chip of this line is its own toggle; focus moving on closes it by blur. z-10: under the sticky header (z-20)
+          onPointerDownOutside={(e) => rootRef.current?.contains(chipOf(e.target)) && e.preventDefault()}
+          onFocusOutside={(e) => e.preventDefault()}
+          onPointerEnter={(e) => isMouse(e.nativeEvent) && clearTimeout(timer.current)}
+          onPointerLeave={(e) => isMouse(e.nativeEvent) && active && unhover(active)}
+          className="ctip z-10 w-auto max-w-[min(300px,var(--radix-popover-content-available-width))] rounded-[12px] border-(--line2) px-3 py-2 text-sm leading-[1.45] font-semibold shadow-[0_8px_24px_-8px_rgba(0,0,0,.45)] focus-visible:ring-0"
         >
-          {panel.text}
-        </span>
-      )}
+          {text}
+        </PopoverContent>
+      </Popover>
     </div>
   )
 }

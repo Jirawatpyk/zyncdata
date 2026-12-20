@@ -34,9 +34,21 @@ describe('Footer', () => {
     expect(screen.getByText('© 2026 DxT Corporation Co., Ltd.')).toBeInTheDocument()
   })
 
-  it('renders the decorative arc hidden from assistive tech', () => {
+  it('draws no decorative arc (nothing reaches past the footer edge)', () => {
     const { container } = renderFooter()
-    expect(container.querySelector('svg.farc')).toHaveAttribute('aria-hidden', 'true')
+    expect(container.querySelector('.farc')).toBeNull()
+  })
+
+  it('signed in: no sign-in help line, the rest stays', () => {
+    renderFooter({ signedIn: true })
+    expect(screen.getByRole('contentinfo')).not.toHaveTextContent('Trouble signing in')
+    expect(screen.queryByRole('link', { name: 'help@dxt.example' })).not.toBeInTheDocument()
+    expect(screen.getByText('© 2026 DxT Corporation Co., Ltd.')).toBeInTheDocument()
+  })
+
+  it('signed out (default): the sign-in help line shows', () => {
+    renderFooter({ signedIn: false })
+    expect(screen.getByRole('contentinfo')).toHaveTextContent('Trouble signing in')
   })
 
   describe('sign-in help', () => {

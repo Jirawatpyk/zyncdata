@@ -17,6 +17,30 @@ import {
 import { CONTACT_SENT_EVENT, type ContactSentDetail } from './motion'
 import { CLOSING_HEADING_ID, HERO_FORM_HEADING_ID } from './landing-ids'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { dxButton } from './dx-button'
+
+/**
+ * The landing's field look on shadcn Input/Textarea: a 48px pill on the pale field colour, a 1.5px
+ * edge, 16px text at every width (no iOS zoom), the shadcn ring off (the landing's outline and
+ * --btn edge show focus, landing.css), and invalid in #b42318.
+ */
+const FIELD =
+  'h-12 min-h-12 rounded-full border-[1.5px] border-(--fldb) bg-(--fldbg) px-4 py-0 text-base md:text-base text-[#1b2329] caret-(--btn) shadow-none focus-visible:ring-0 aria-invalid:ring-0 aria-invalid:border-[#b42318] aria-invalid:bg-[#fff6f5] aria-invalid:focus-visible:border-[#b42318] aria-disabled:opacity-60'
+/** The message: a 22px-radius box that grows with its text (field-sizing) up to 320px, no grip */
+const AREA = 'h-auto rounded-[22px] py-3 leading-normal min-h-32 max-h-80 resize-none'
+/**
+ * The hero bar's message: 72px (80 from 640), then one line beside the button from 1024
+ * (48px, up to 168px), its height fixed where the browser cannot size it to its text
+ */
+const HERO_AREA =
+  'min-h-[72px] sm:min-h-20 lg:min-h-12 lg:h-12 lg:py-[11px] lg:max-h-[168px] lg:supports-[field-sizing:content]:h-auto'
+/** The DxT form surface: shadcn Card without its default gap, padding, edge and shadow */
+const SURFACE = 'rounded-[32px] border-0 gap-0 py-0 shadow-none text-left'
 
 const INITIAL_STATE: ContactState = { status: 'idle' }
 
@@ -255,7 +279,6 @@ export default function ContactForm({ source, idPrefix, variant, copy, className
     const shared = {
       id: fieldId,
       name,
-      className: 'fld',
       required: true,
       'aria-invalid': !!error,
       'aria-describedby': error ? `${fieldId}-err` : undefined,
@@ -271,15 +294,22 @@ export default function ContactForm({ source, idPrefix, variant, copy, className
       undefined
     return (
       <div className={cn('fcol', cls)}>
-        <label htmlFor={fieldId} className="flab">
+        <Label htmlFor={fieldId} className="block text-sm leading-[1.4] font-bold text-[#3b4a52]">
           {label}
           <span aria-hidden="true"> *</span>
-        </label>
+        </Label>
         {name === 'message' ? (
-          <textarea {...shared} rows={hero ? 2 : 4} maxLength={CONTACT_LIMITS.messageMax} placeholder={placeholder} />
-        ) : (
-          <input
+          <Textarea
             {...shared}
+            className={cn(FIELD, AREA, hero && HERO_AREA)}
+            rows={hero ? 2 : 4}
+            maxLength={CONTACT_LIMITS.messageMax}
+            placeholder={placeholder}
+          />
+        ) : (
+          <Input
+            {...shared}
+            className={FIELD}
             type={name === 'email' ? 'email' : 'text'}
             autoComplete={name}
             maxLength={name === 'email' ? CONTACT_LIMITS.emailMax : CONTACT_LIMITS.nameMax}
@@ -295,11 +325,16 @@ export default function ContactForm({ source, idPrefix, variant, copy, className
     )
   }
 
+  // Submit: the DxT primary pill (full width in the phone bar); aria-disabled, never disabled
   const button = (
-    <button type="submit" className="prs fbtn" aria-disabled={busy}>
+    <Button
+      type="submit"
+      className={dxButton({ className: cn('prs', hero ? 'w-full sm:w-auto' : 'ml-auto') })}
+      aria-disabled={busy}
+    >
       {busy && <span className="spin fspin" aria-hidden="true" />}
       {buttonLabel}
-    </button>
+    </Button>
   )
 
   const hidden = (
@@ -344,41 +379,43 @@ export default function ContactForm({ source, idPrefix, variant, copy, className
     >
       {!sent && (
         <>
-          <form
-            className={hero ? 'fw fbar fcard' : 'cform fcard'}
-            aria-labelledby={hero ? HERO_FORM_HEADING_ID : CLOSING_HEADING_ID}
-            action={formAction}
-            onSubmit={handleSubmit}
-            noValidate
-          >
-            {hero && (
-              <h2 id={HERO_FORM_HEADING_ID} className="fh fht">
-                {form.heading}
-              </h2>
-            )}
-            {hero ? (
-              <>
-                {field('name')}
-                {field('email', 'f2')}
-                {field('message', 'f3')}
-                {hidden}
-                <div className="fa">{button}</div>
-              </>
-            ) : (
-              <>
-                <div className="cgrid">
+          <Card className={cn(SURFACE, hero ? 'fw' : 'mx-auto w-full max-w-[680px]')}>
+            <form
+              className={hero ? 'fbar' : 'cform'}
+              aria-labelledby={hero ? HERO_FORM_HEADING_ID : CLOSING_HEADING_ID}
+              action={formAction}
+              onSubmit={handleSubmit}
+              noValidate
+            >
+              {hero && (
+                <h2 id={HERO_FORM_HEADING_ID} className="fh fht">
+                  {form.heading}
+                </h2>
+              )}
+              {hero ? (
+                <>
                   {field('name')}
-                  {field('email')}
-                </div>
-                {field('message')}
-                {hidden}
-                <div className="cact">
-                  {form.requiredNote && <span className="creq">{form.requiredNote}</span>}
-                  {button}
-                </div>
-              </>
-            )}
-          </form>
+                  {field('email', 'f2')}
+                  {field('message', 'f3')}
+                  {hidden}
+                  <div className="fa">{button}</div>
+                </>
+              ) : (
+                <>
+                  <div className="cgrid">
+                    {field('name')}
+                    {field('email')}
+                  </div>
+                  {field('message')}
+                  {hidden}
+                  <div className="cact">
+                    {form.requiredNote && <span className="creq">{form.requiredNote}</span>}
+                    {button}
+                  </div>
+                </>
+              )}
+            </form>
+          </Card>
           {failed && (
             <p role="alert" className={cn('pop falert', hero ? 'fw' : 'falert-c')}>
               {errorParts ? (
@@ -427,9 +464,14 @@ export default function ContactForm({ source, idPrefix, variant, copy, className
             <strong>{sentTitle}</strong>
             {sentBody && ` ${sentBody}`}
           </span>
-          <button type="button" className="lnk prs again" onClick={sendAnother}>
+          <Button
+            type="button"
+            variant="link"
+            className={dxButton({ variant: 'link', className: 'prs underline' })}
+            onClick={sendAnother}
+          >
             {form.sendAnother}
-          </button>
+          </Button>
         </div>
       )}
       <p aria-live="polite" className="sr">

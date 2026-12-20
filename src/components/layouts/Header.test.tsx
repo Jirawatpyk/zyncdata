@@ -63,7 +63,11 @@ describe('Header', () => {
     renderHeader(false)
     const pill = screen.getByRole('link', { name: 'Sign in' })
     expect(pill).toHaveAttribute('href', '/auth/login')
-    expect(pill).toHaveClass('sib', 'prs')
+    // shadcn Button (asChild) in the dxInverse look; the landing's outline is the only focus ring
+    expect(pill).toHaveAttribute('data-slot', 'button')
+    expect(pill).toHaveClass('prs', 'bg-white', 'rounded-full', 'focus-visible:ring-0')
+    expect(pill).not.toHaveClass('sib')
+    expect(pill.className).not.toContain('focus-visible:ring-[3px]')
     expect(screen.queryByRole('link', { name: 'Your systems' })).not.toBeInTheDocument()
   })
 
@@ -71,7 +75,8 @@ describe('Header', () => {
     renderHeader(true)
     const pill = screen.getByRole('link', { name: 'Your systems' })
     expect(pill).toHaveAttribute('href', '#your-systems')
-    expect(pill).toHaveClass('sib', 'prs')
+    expect(pill).toHaveAttribute('data-slot', 'button')
+    expect(pill).toHaveClass('prs', 'bg-white', 'rounded-full')
     expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument()
   })
 

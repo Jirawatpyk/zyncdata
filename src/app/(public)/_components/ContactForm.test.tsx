@@ -62,6 +62,39 @@ describe('ContactForm', () => {
       expect(screen.getByLabelText(/^What do you need/)).toHaveAttribute('id', 'h-message')
     })
 
+    it('shadcn parts: the form sits in a Card, fields are Input/Textarea/Label, the submit is the dxPrimary Button', () => {
+      const { container } = renderForm({ source: 'hero', idPrefix: 'h', variant: 'hero' })
+      const card = container.querySelector('[data-slot="card"]')!
+      expect(card.querySelector('form')).not.toBeNull()
+      expect(card).toHaveClass('rounded-[32px]', 'border-0', 'gap-0', 'py-0', 'shadow-none', 'fw')
+      for (const id of ['h-name', 'h-email']) {
+        const el = document.getElementById(id)!
+        expect(el).toHaveAttribute('data-slot', 'input')
+        // 16px at every width (no md:text-sm), the shadcn ring off, invalid in #b42318
+        expect(el).toHaveClass('text-base', 'md:text-base', 'shadow-none', 'focus-visible:ring-0', 'aria-invalid:border-[#b42318]')
+        expect(el).not.toHaveClass('md:text-sm')
+        expect(el).not.toHaveClass('fld')
+      }
+      const msg = document.getElementById('h-message')!
+      expect(msg).toHaveAttribute('data-slot', 'textarea')
+      expect(msg).toHaveClass('rounded-[22px]', 'resize-none', 'max-h-80', 'lg:min-h-12')
+      expect(container.querySelector('label[for="h-name"]')).toHaveAttribute('data-slot', 'label')
+      const submit = submitButton()
+      expect(submit).toHaveAttribute('data-slot', 'button')
+      expect(submit).toHaveAttribute('type', 'submit')
+      expect(submit).toHaveClass('bg-primary', 'rounded-full', 'h-[52px]', 'focus-visible:ring-0', 'prs')
+      expect(submit).not.toHaveClass('fbtn')
+      expect(submit).not.toHaveAttribute('disabled')
+    })
+
+    it('closing: the Card is the centred 680px surface and the submit sits right', () => {
+      const { container } = renderForm()
+      expect(container.querySelector('[data-slot="card"]')).toHaveClass('mx-auto', 'max-w-[680px]')
+      expect(submitButton()).toHaveClass('ml-auto')
+      expect(document.getElementById('c-message')).toHaveClass('min-h-32')
+      expect(document.getElementById('c-message')).not.toHaveClass('lg:min-h-12')
+    })
+
     it('closing: the form is named by #contact-h and has no heading of its own', () => {
       const { container } = renderForm()
       expect(container.querySelector('form')).toHaveAttribute('aria-labelledby', 'contact-h')
@@ -299,7 +332,12 @@ describe('ContactForm', () => {
 
     it('"Send another message" brings back an empty form and focuses Name', async () => {
       const { user } = await send()
-      await user.click(screen.getByRole('button', { name: form.sendAnother }))
+      const again = screen.getByRole('button', { name: form.sendAnother })
+      // the dx link Button (no hand-written .again)
+      expect(again).toHaveAttribute('data-slot', 'button')
+      expect(again).toHaveAttribute('type', 'button')
+      expect(again).not.toHaveClass('again')
+      await user.click(again)
       const name = screen.getByLabelText(/^Name/)
       expect(name).toHaveValue('')
       expect(screen.getByLabelText(/^Work email/)).toHaveValue('')

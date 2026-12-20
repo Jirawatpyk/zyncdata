@@ -11,7 +11,7 @@ export interface ClosingSectionProps {
 }
 
 /**
- * Closing contact section (Server Component): the gateway's other side. A sage band holding a
+ * Closing contact section (Server Component): the gateway's other side. A mint band holding a
  * charcoal panel; the AI arc returns as a bowl under the contact form (ClosingBowl island). The
  * form gets only CMS copy, never system data.
  */
@@ -20,7 +20,6 @@ export default function ClosingSection({ contact, contactEmail }: ClosingSection
 
   return (
     <section id="contact" className="light sp csec" aria-labelledby={CLOSING_HEADING_ID}>
-      <div aria-hidden="true" className="cdots" />
       <div className="sec cwrap">
         <ClosingBowl>
           <div className="cbody">
