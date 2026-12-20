@@ -64,4 +64,10 @@ describe('hideSystemPillarLinks', () => {
     const keys = systemUrlKeys(['https://ba-sls.eqho.dev/', 'https://sls.eqho.dev/login'])
     expect(hideSystemPillarLinks(items, keys)[0].url).toBe('https://ba-sls.eqho.dev/login')
   })
+
+  it('fails closed: unknown system URLs (null keys) hide every pillar link', () => {
+    const out = hideSystemPillarLinks(items, null)
+    expect(out.map((i) => [i.url, i.linkLabel])).toEqual([[null, ''], [null, ''], [null, '']])
+    expect(out[2]).toBe(items[2])
+  })
 })

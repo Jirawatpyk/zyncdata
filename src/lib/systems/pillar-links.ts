@@ -41,9 +41,14 @@ interface PillarLinkFields {
 /**
  * The pillars with every link that points at a system (same normalised URL as an enabled
  * system) removed: `url` null and `linkLabel` empty. Pillars that do not match are returned as is.
+ * `keys` null means the system URLs are unknown (the read failed): every link is removed.
  */
-export function hideSystemPillarLinks<T extends PillarLinkFields>(items: readonly T[], keys: ReadonlySet<string>): T[] {
+export function hideSystemPillarLinks<T extends PillarLinkFields>(
+  items: readonly T[],
+  keys: ReadonlySet<string> | null,
+): T[] {
   return items.map((item) => {
+    if (keys === null) return item.url || item.linkLabel ? { ...item, url: null, linkLabel: '' } : item
     const key = normaliseUrl(item.url)
     return key && keys.has(key) ? { ...item, url: null, linkLabel: '' } : item
   })

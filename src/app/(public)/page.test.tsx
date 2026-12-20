@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { JSX } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { publicSystemSchema } from '@/lib/validations/system'
 import {
   createMockLandingPageContent,
   createMockPillarsContent,
@@ -17,6 +18,8 @@ const mockGetUser = vi.fn()
 const mockGetAal = vi.fn()
 const mockGetLandingPageContent = vi.fn()
 const mockGetEnabledSystems = vi.fn()
+const mockGetEnabledPublicSystems = vi.fn()
+const mockGetEnabledSystemUrlsAsService = vi.fn()
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(() =>
@@ -24,7 +27,11 @@ vi.mock('@/lib/supabase/server', () => ({
   ),
 }))
 vi.mock('@/lib/content/queries', () => ({ getLandingPageContent: () => mockGetLandingPageContent() }))
-vi.mock('@/lib/systems/queries', () => ({ getEnabledSystems: () => mockGetEnabledSystems() }))
+vi.mock('@/lib/systems/queries', () => ({
+  getEnabledSystems: () => mockGetEnabledSystems(),
+  getEnabledPublicSystems: () => mockGetEnabledPublicSystems(),
+  getEnabledSystemUrlsAsService: () => mockGetEnabledSystemUrlsAsService(),
+}))
 vi.mock('@/lib/actions/contact', () => ({ submitContactAction: vi.fn() }))
 
 import Home from './page'
@@ -36,6 +43,8 @@ const SYSTEMS = [
   createMockSystem({ id: '10000000-0000-4000-8000-000000000004', name: 'VOCA', url: 'https://voca.example.app', status: null, category: null }),
 ]
 const SYSTEM_URLS = SYSTEMS.map((s) => s.url)
+// What the URL-less (anon) read returns: every field but url
+const PUBLIC_SYSTEMS = SYSTEMS.map((s) => publicSystemSchema.parse(s))
 const HOSTS = ['tinedy.example.app', 'ba-sls.example.dev', 'qerp.example.app', 'voca.example.app']
 
 // Pillar 1 points at SLS's own address, spelled differently (scheme/host case, trailing slash);
@@ -67,6 +76,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   mockGetLandingPageContent.mockResolvedValue(content)
   mockGetEnabledSystems.mockResolvedValue(SYSTEMS)
+  mockGetEnabledPublicSystems.mockResolvedValue(PUBLIC_SYSTEMS)
+  mockGetEnabledSystemUrlsAsService.mockResolvedValue(SYSTEM_URLS)
 })
 
 describe('Home (landing URL security wiring)', () => {
@@ -82,8 +93,23 @@ describe('Home (landing URL security wiring)', () => {
       // the non-system pillar link stays; cards go to sign-in with the card as return target
       expect(html).toContain(`href="${PUBLIC_PILLAR_URL}"`)
       expect(html).toContain('href="/auth/login?next=%2F%23sy-10000000-0000-4000-8000-000000000001"')
+      // the data paths: no read that names url as the visitor; URLs only via the service role
+      expect(mockGetEnabledSystems).not.toHaveBeenCalled()
+      expect(mockGetEnabledPublicSystems).toHaveBeenCalled()
+      expect(mockGetEnabledSystemUrlsAsService).toHaveBeenCalled()
     },
   )
+
+  it('[P0] signed out, system URLs unreadable: every pillar link is hidden (fails closed)', async () => {
+    session('out')
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockGetEnabledSystemUrlsAsService.mockRejectedValue(new Error('service role unavailable'))
+    const html = await renderHome()
+    expect(html).not.toContain('Sign in at the platform')
+    expect(html).not.toContain(`href="${PUBLIC_PILLAR_URL}"`)
+    for (const host of HOSTS) expect(html.toLowerCase()).not.toContain(host)
+    spy.mockRestore()
+  })
 
   it('[P0] signed in (aal2): real card URLs, the pillar link shown, coming soon links nowhere', async () => {
     session('aal2')
@@ -97,5 +123,7 @@ describe('Home (landing URL security wiring)', () => {
     expect(html).not.toContain('https://ba-sls.example.dev/login"')
     expect(html).not.toContain('qerp.example.app')
     expect(html).not.toContain('/auth/login?next=')
+    expect(mockGetEnabledPublicSystems).not.toHaveBeenCalled()
+    expect(mockGetEnabledSystemUrlsAsService).not.toHaveBeenCalled()
   })
 })

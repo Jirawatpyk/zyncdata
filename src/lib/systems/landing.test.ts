@@ -1,9 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createMockSystem } from '@/lib/test-utils/mock-factories'
+import { publicSystemSchema } from '@/lib/validations/system'
 
-vi.mock('@/lib/systems/queries', () => ({ getEnabledSystems: vi.fn() }))
+vi.mock('@/lib/systems/queries', () => ({
+  getEnabledSystems: vi.fn(),
+  getEnabledPublicSystems: vi.fn(),
+  getEnabledSystemUrlsAsService: vi.fn(),
+}))
 
-import { getEnabledSystems } from '@/lib/systems/queries'
+import { getEnabledPublicSystems, getEnabledSystems, getEnabledSystemUrlsAsService } from '@/lib/systems/queries'
 import {
   getEnabledSystemUrlKeys,
   getLandingSystems,
@@ -96,18 +101,28 @@ describe('toLandingSystems', () => {
   })
 })
 
+const publicSystems = systems.map((s) => publicSystemSchema.parse(s))
+
 describe('getLandingSystems', () => {
   beforeEach(() => {
     vi.mocked(getEnabledSystems).mockReset()
+    vi.mocked(getEnabledPublicSystems).mockReset()
     vi.mocked(getEnabledSystems).mockResolvedValue(systems)
+    vi.mocked(getEnabledPublicSystems).mockResolvedValue(publicSystems)
   })
 
-  it('reads the enabled systems and applies the URL rule', async () => {
+  it('[P0] signed out: reads the URL-less columns only (the anon role cannot read url)', async () => {
     const out = await getLandingSystems({ isAuthenticated: false })
-    expect(getEnabledSystems).toHaveBeenCalled()
+    expect(getEnabledPublicSystems).toHaveBeenCalled()
+    expect(getEnabledSystems).not.toHaveBeenCalled()
     expect(out).toHaveLength(4)
     expect(out.some((s) => 'url' in s)).toBe(false)
+  })
+
+  it('signed in: reads the systems with their URLs and applies the URL rule', async () => {
     const signedIn = await getLandingSystems({ isAuthenticated: true })
+    expect(getEnabledSystems).toHaveBeenCalled()
+    expect(getEnabledPublicSystems).not.toHaveBeenCalled()
     expect(signedIn.map((s) => typeof s.url === 'string')).toEqual([true, false, true, true])
   })
 })
@@ -115,16 +130,26 @@ describe('getLandingSystems', () => {
 describe('getEnabledSystemUrlKeys', () => {
   beforeEach(() => {
     vi.mocked(getEnabledSystems).mockReset()
-    vi.mocked(getEnabledSystems).mockResolvedValue(systems)
+    vi.mocked(getEnabledSystemUrlsAsService).mockReset()
+    vi.mocked(getEnabledSystemUrlsAsService).mockResolvedValue(systems.map((s) => s.url))
   })
 
-  it('returns the normalised URL of every enabled system, coming soon included', async () => {
+  it('returns the normalised URL of every enabled system (service-role read), coming soon included', async () => {
     const keys = await getEnabledSystemUrlKeys()
-    expect([...keys].sort()).toEqual([
+    expect(getEnabledSystemUrlsAsService).toHaveBeenCalled()
+    expect(getEnabledSystems).not.toHaveBeenCalled()
+    expect([...(keys ?? [])].sort()).toEqual([
       'https://eneos.example.com',
       'https://projectv.example.com',
       'https://tinedy.example.com',
       'https://voca.example.com',
     ])
+  })
+
+  it('fails closed: null (hide every pillar link) when the service-role read fails', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(getEnabledSystemUrlsAsService).mockRejectedValue(new Error('no service key'))
+    expect(await getEnabledSystemUrlKeys()).toBeNull()
+    spy.mockRestore()
   })
 })

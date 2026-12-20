@@ -1,7 +1,7 @@
 import 'server-only'
 import { cache } from 'react'
-import { getEnabledSystems } from '@/lib/systems/queries'
-import type { System } from '@/lib/validations/system'
+import { getEnabledPublicSystems, getEnabledSystems, getEnabledSystemUrlsAsService } from '@/lib/systems/queries'
+import type { PublicSystem } from '@/lib/validations/system'
 import { systemUrlKeys } from './pillar-links'
 
 /** A system's status on the landing page; null = status unknown (never checked, or a value we do not show) */
@@ -36,7 +36,10 @@ export function toLandingStatus(status: string | null): LandingStatus {
  * Map enabled systems (already in display order) to landing systems. Pure: the URL rule is
  * unit-tested here, and every landing section (hero, systems rows) goes through it.
  */
-export function toLandingSystems(systems: readonly System[], isAuthenticated: boolean): LandingSystem[] {
+export function toLandingSystems(
+  systems: readonly (PublicSystem & { url?: string })[],
+  isAuthenticated: boolean,
+): LandingSystem[] {
   return systems.map((s) => {
     const status = toLandingStatus(s.status)
     const item: LandingSystem = {
@@ -48,12 +51,17 @@ export function toLandingSystems(systems: readonly System[], isAuthenticated: bo
       logoUrl: s.logoUrl,
       category: s.category,
     }
-    if (isAuthenticated && status !== 'coming_soon') item.url = s.url
+    if (isAuthenticated && status !== 'coming_soon' && s.url) item.url = s.url
     return item
   })
 }
 
-/** One read of the enabled systems per request, shared by every landing section */
+/**
+ * One read of the enabled systems per request, shared by every landing section. Signed out, the
+ * read names no `url` column at all (the anon role cannot SELECT it since migration
+ * 20261220000001_lock_system_urls); signed in, it reads the URLs as the authenticated user.
+ */
+const readEnabledPublicSystems = cache(getEnabledPublicSystems)
 const readEnabledSystems = cache(getEnabledSystems)
 
 /**
@@ -61,14 +69,24 @@ const readEnabledSystems = cache(getEnabledSystems)
  * Signed-out visitors get no `url` key at all; see {@link LandingSystem}.
  */
 export async function getLandingSystems({ isAuthenticated }: { isAuthenticated: boolean }): Promise<LandingSystem[]> {
-  return toLandingSystems(await readEnabledSystems(), isAuthenticated)
+  const systems = isAuthenticated ? await readEnabledSystems() : await readEnabledPublicSystems()
+  return toLandingSystems(systems, isAuthenticated)
 }
 
 /**
  * The normalised URLs of every enabled system (coming soon included), for hiding pillar links
- * that point at a system from signed-out visitors. Server-only, never passed to a component:
- * the page uses it to drop those links before rendering.
+ * that point at a system from signed-out visitors. Read with the service role (anon cannot read
+ * `url`); server-only, never passed to a component: the page uses it to drop those links before
+ * rendering.
+ *
+ * Fails closed: when the read fails it returns null, which makes hideSystemPillarLinks drop every
+ * pillar link, so a signed-out page never shows a link it could not check.
  */
-export async function getEnabledSystemUrlKeys(): Promise<Set<string>> {
-  return systemUrlKeys((await readEnabledSystems()).map((s) => s.url))
+export async function getEnabledSystemUrlKeys(): Promise<Set<string> | null> {
+  try {
+    return systemUrlKeys(await getEnabledSystemUrlsAsService())
+  } catch (error) {
+    console.error('[landing] could not read system URLs; hiding every pillar link:', error)
+    return null
+  }
 }
